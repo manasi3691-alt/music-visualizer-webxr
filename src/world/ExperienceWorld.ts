@@ -15,8 +15,12 @@ import { CitySystem } from '../city/CitySystem.js';
 import { ImmersiveArchitecture } from './ImmersiveArchitecture.js';
 import { GoldenSanctuary } from './GoldenSanctuary.js';
 import { SoundBubbles } from './SoundBubbles.js';
-import { ConductorFrameData } from '../conductor/MusicalConductor.js';
 import { AudioMetrics } from '../audio/AudioAnalyzer';
+// Removed duplicate import
+import { audioEngine } from '../audio/AudioEngine.js';
+import type { ConductorFrameData } from '../conductor/MusicalConductor';
+import { FinalCinematic } from './FinalCinematic.js';
+import { musicExcerpt } from '../audio/MusicExcerpt.js';
 
 import { ShootingStarUniverse } from '../cinematic/ShootingStarUniverse.js';
 import { SolarSystem } from '../cinematic/SolarSystem.js';
@@ -25,7 +29,7 @@ import { OceanOfLight } from './OceanOfLight.js';
 import { CosmicFireworks } from './CosmicFireworks.js';
 import { LightTrails } from './LightTrails.js';
 import { Camera, World } from '@iwsdk/core';
-import { FinalCinematic } from './FinalCinematic.js';
+// Removed duplicate import
 
 export class ExperienceWorld {
   readonly rootGroup: Group = new Group();
@@ -49,7 +53,8 @@ export class ExperienceWorld {
   readonly soundBubbles: SoundBubbles;
 
   // Final cinematic controller (official ending)
-  private finalCinematic: FinalCinematic;
+  public finalCinematic: FinalCinematic;
+  private hasTriggeredEnding: boolean = false;
 
   private waveOrigin = new Vector3(0, 1.1, -1.0);
   private scratchHandPos = new Vector3();
@@ -74,7 +79,17 @@ export class ExperienceWorld {
     this.soundBubbles = new SoundBubbles(isQuest);
 
     // Final cinematic controller
-    this.finalCinematic = new FinalCinematic();
+    // Final cinematic controller
+    this.finalCinematic = new FinalCinematic(this.oceanOfLight);
+
+    // Development helper: expose manual start in console (non‑production only)
+    if (typeof (globalThis as any).process !== 'undefined' && (globalThis as any).process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).startFinalCinematic = () => {
+        console.log('[Dev] Manual invocation of FinalCinematic.start()');
+        this.finalCinematic.start();
+      };
+    }
 
     // Assemble single persistent scene graph
     this.rootGroup.add(this.atmosphere.group);
@@ -163,7 +178,7 @@ export class ExperienceWorld {
     this.lightTrails.update(deltaSec, frameData.relativeTime, metrics);
 
     const fireworkFlashes = this.cosmicFireworks.getActiveFlashes();
-    this.oceanOfLight.update(deltaSec, frameData.relativeTime, metrics, fireworkFlashes);
+    this.oceanOfLight.update(deltaSec, frameData.relativeTime, metrics);
 
     if (world?.renderer?.xr?.isPresenting) {
       for (let i = 0; i < 2; i++) {
@@ -191,6 +206,22 @@ export class ExperienceWorld {
     this.solarSystem.update(deltaSec, frameData.relativeTime, metrics, world, camera);
 
     // Final cinematic ending sequence
+    // Development logging – show audio timing and trigger state
+    if (!this.hasTriggeredEnding && audioEngine.currentTime >= (musicExcerpt.sourceEnd - 30)) {
+      if (typeof (globalThis as any).process !== 'undefined' && (globalThis as any).process.env.NODE_ENV !== 'production') {
+        console.log('[Dev] Audio time:', audioEngine.currentTime.toFixed(2),
+          'sourceEnd:', musicExcerpt.sourceEnd.toFixed(2),
+          'remaining:', (musicExcerpt.sourceEnd - audioEngine.currentTime).toFixed(2),
+          'hasTriggeredEnding:', this.hasTriggeredEnding,
+          'isPlaying:', audioEngine.isPlaying);
+      }
+      this.hasTriggeredEnding = true;
+      this.finalCinematic.start();
+    }
+    
+
+
+
     this.finalCinematic.update(deltaSec);
   }
 

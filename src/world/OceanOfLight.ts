@@ -45,12 +45,15 @@ export const OCEAN_TIMELINE: OceanTimelineConfig = {
 };
 
 export class OceanOfLight {
+  private oceanMaterial!: ShaderMaterial;
   readonly group: Group = new Group();
 
   private isQuest: boolean;
   private isDebugMode = false;
   private oceanMesh: Mesh;
-  private oceanMaterial: ShaderMaterial;
+  public setFinalBloom(value: number): void {
+    this.oceanMaterial.uniforms.uFinalBloom.value = value;
+  }
   private debugOceanMaterial: MeshBasicMaterial;
   private lightCurtains: Mesh[] = [];
   private floatingLotuses: InstancedMesh;
@@ -82,66 +85,72 @@ export class OceanOfLight {
     const oceanGeo = new PlaneGeometry(90, 90, isQuest ? 32 : 48, isQuest ? 32 : 48);
     oceanGeo.rotateX(-Math.PI * 0.5);
 
-    this.oceanMaterial = new ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uAlpha: { value: 0 },
-        uDeepColor: { value: new Color(0x06182c) },    // Deep luminous teal-indigo
-        uSurfaceColor: { value: new Color(0x1a6b8c) }, // Bioluminescent turquoise
-        uFoamColor: { value: new Color(0x7df9ff) },    // Cyan crest foam
-      },
-      vertexShader: `
-        uniform float uTime;
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        varying float vElevation;
+            this.oceanMaterial = new ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+            uAlpha: { value: 0 },
+            uDeepColor: { value: new Color(0x06182c) },    // Deep luminous teal-indigo
+            uSurfaceColor: { value: new Color(0x1a6b8c) }, // Bioluminescent turquoise
+            uFoamColor: { value: new Color(0x7df9ff) },    // Cyan crest foam
+            uFinalBloom: { value: 0 },
+          },
+          vertexShader: `
+            uniform float uTime;
+            varying vec2 vUv;
+            varying vec3 vWorldPos;
+            varying float vElevation;
 
-        void main() {
-          vUv = uv;
-          vec3 pos = position;
+            void main() {
+              vUv = uv;
+              vec3 pos = position;
 
-          // Multi-frequency sinusoidal procedural ocean waves
-          float wave1 = sin(pos.x * 0.28 + uTime * 1.6) * cos(pos.z * 0.24 + uTime * 1.2) * 0.16;
-          float wave2 = sin(pos.x * 0.65 - uTime * 2.2) * sin(pos.z * 0.55 + uTime * 1.8) * 0.08;
-          float wave3 = sin((pos.x + pos.z) * 1.1 + uTime * 2.8) * 0.04;
+              // Multi-frequency sinusoidal procedural ocean waves
+              float wave1 = sin(pos.x * 0.28 + uTime * 1.6) * cos(pos.z * 0.24 + uTime * 1.2) * 0.16;
+              float wave2 = sin(pos.x * 0.65 - uTime * 2.2) * sin(pos.z * 0.55 + uTime * 1.8) * 0.08;
+              float wave3 = sin((pos.x + pos.z) * 1.1 + uTime * 2.8) * 0.04;
 
-          pos.y += wave1 + wave2 + wave3;
-          vElevation = pos.y;
+              pos.y += wave1 + wave2 + wave3;
+              vElevation = pos.y;
 
-          vec4 worldPos = modelMatrix * vec4(pos, 1.0);
-          vWorldPos = worldPos.xyz;
-          gl_Position = projectionMatrix * viewMatrix * worldPos;
-        }
-      `,
-      fragmentShader: `
-        uniform float uAlpha;
-        uniform vec3 uDeepColor;
-        uniform vec3 uSurfaceColor;
-        uniform vec3 uFoamColor;
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        varying float vElevation;
+              vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+              vWorldPos = worldPos.xyz;
+              gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+          `,
+          fragmentShader: `
+            uniform float uAlpha;
+            uniform vec3 uDeepColor;
+            uniform vec3 uSurfaceColor;
+            uniform vec3 uFoamColor;
+            uniform float uFinalBloom;
+            varying vec2 vUv;
+            varying vec3 vWorldPos;
+            varying float vElevation;
 
-        void main() {
-          // Normal/elevation color ramp
-          float h = clamp(vElevation * 3.0 + 0.35, 0.0, 1.0);
-          vec3 col = mix(uDeepColor, uSurfaceColor, h);
+            void main() {
+              // Normal/elevation color ramp
+              float h = clamp(vElevation * 3.0 + 0.35, 0.0, 1.0);
+              vec3 col = mix(uDeepColor, uSurfaceColor, h);
 
-          // Add foam highlights on crests
-          float foam = pow(clamp(vElevation * 4.2 + 0.1, 0.0, 1.0), 3.0);
-          col = mix(col, uFoamColor, foam * 0.7);
+              // Add foam highlights on crests
+              float foam = pow(clamp(vElevation * 4.2 + 0.1, 0.0, 1.0), 3.0);
+              col = mix(col, uFoamColor, foam * 0.7);
 
-          // Distance fog falloff
-          float dist = length(vWorldPos.xz);
-          float fog = clamp(1.0 - dist / 42.0, 0.0, 1.0);
+              // Apply final bloom (golden/cyan glow)
+              vec3 bloomColor = vec3(0.6, 1.0, 0.8); // soft teal‑gold
+              col = mix(col, bloomColor, uFinalBloom);
 
-          gl_FragColor = vec4(col, uAlpha * fog * 0.94);
-        }
-      `,
-      transparent: true,
-      side: DoubleSide,
-      depthWrite: true,
-    });
+              // Distance fog falloff
+              float dist = length(vWorldPos.xz);
+              float fog = clamp(1.0 - dist / 42.0, 0.0, 1.0);
+
+              gl_FragColor = vec4(col, uAlpha * fog * 0.94);
+            }
+          `,
+          transparent: true,
+          side: DoubleSide,
+          depthWrite: true,
+        });
 
     this.debugOceanMaterial = new MeshBasicMaterial({
       color: 0x1a75ff,
@@ -280,7 +289,7 @@ export class OceanOfLight {
   /**
    * Main per-frame ocean animation update.
    */
-  update(deltaSec: number, relativeTime: number, metrics?: AudioMetrics): void {
+  update(deltaSec: number, relativeTime: number, metrics?: AudioMetrics, fireworkFlashes?: any): void {
     // In debug mode (?flowerdebug=1), show ocean continuously for instant inspection
     if (this.isDebugMode) {
       this.group.visible = true;
