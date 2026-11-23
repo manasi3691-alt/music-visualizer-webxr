@@ -71,6 +71,25 @@ export interface PlanetBody {
   worldPosition: Vector3;
   initialLocalPosition: Vector3;
   originalMaterial: MeshStandardMaterial;
+  // Return-to-orbit tween data
+  returnStartPos?: Vector3;
+  returnTargetPos?: Vector3;
+  returnProgress?: number;
+  returnDuration?: number;
+}
+  id: string;
+  name: string;
+  definition: PlanetDefinition;
+  group: Group;
+  mesh: Mesh;
+  highlightMesh: Mesh;
+  atmosphereMesh?: Mesh;
+  ringMesh?: Mesh;
+  ownership: PlanetOwnership;
+  currentAngle: number;
+  worldPosition: Vector3;
+  initialLocalPosition: Vector3;
+  originalMaterial: MeshStandardMaterial;
 }
 
 export class SolarSystem {
@@ -572,7 +591,35 @@ export class SolarSystem {
       }
 
       // If planet is currently held by user or released to custom position, do NOT move it along orbit
-      if (planet.ownership === 'UserOwned' || planet.ownership === 'Released') {
+      if (planet.ownership === 'UserOwned') {
+        // While grabbed, keep planet rotating for visual feedback but do not orbit
+        planet.mesh.rotation.y += deltaSec * 0.6;
+        continue;
+      } else if (planet.ownership === 'Released') {
+        // Smooth return to original orbit using a simple linear tween
+        if (planet.returnProgress === undefined) {
+          // Safety fallback: if for some reason tween data is missing, snap back
+          planet.group.position.copy(planet.returnTargetPos ?? new Vector3());
+          planet.ownership = 'Orbital';
+          continue;
+        }
+        planet.returnProgress += deltaSec / (planet.returnDuration ?? 0.8);
+        const t = Math.min(planet.returnProgress, 1);
+        // Interpolate between start and target positions
+        planet.group.position.copy(planet.returnStartPos!.clone().lerp(planet.returnTargetPos!, t));
+        // Keep a subtle spin while returning
+        planet.mesh.rotation.y += deltaSec * 0.6;
+        if (t >= 1) {
+          // Tween finished – hand back to orbital system
+          planet.ownership = 'Orbital';
+          // Reset tween fields
+          delete planet.returnStartPos;
+          delete planet.returnTargetPos;
+          delete planet.returnProgress;
+          delete planet.returnDuration;
+        }
+        continue;
+      }
         planet.mesh.rotation.y += deltaSec * 0.6;
         continue;
       }
@@ -726,6 +773,32 @@ export class SolarSystem {
    * Releases planet. Planet remains at custom placed position ('Released').
    */
   handleGrabEnd(handIdentifier: string): void {
+    const planet = this.activeGrabbedPlanet.get(handIdentifier);
+    if (!planet) return;
+
+    // Capture current local position as start of return tween
+    planet.returnStartPos = planet.group.position.clone();
+    // Compute target orbit position based on stored angle
+    const r = planet.definition.orbitRadius;
+    const targetX = Math.cos(planet.currentAngle) * r;
+    const targetZ = Math.sin(planet.currentAngle) * r;
+    planet.returnTargetPos = new Vector3(targetX, 0, targetZ);
+    planet.returnProgress = 0;
+    planet.returnDuration = 0.8; // seconds for smooth return
+
+    // Transition ownership to 'Released' – update will handle tween then resume orbit
+    planet.ownership = 'Released';
+
+    // Revert visual highlights (keep size & rotation untouched)
+    planet.originalMaterial.emissiveIntensity = 0.35;
+    (planet.highlightMesh.material as MeshBasicMaterial).opacity = 0;
+
+    this.activeGrabbedPlanet.delete(handIdentifier);
+    this.grabOffsets.delete(handIdentifier);
+    this.grabPlaneDistances.delete(handIdentifier);
+
+    console.log(`[SolarSystem] Released planet: ${planet.name}`);
+  }
     const planet = this.activeGrabbedPlanet.get(handIdentifier);
     if (!planet) return;
 
