@@ -647,20 +647,17 @@ export class GlowingFlower {
       // Ring 3 (vast cosmic horizon): 8 flowers (dist 5.8m - 13.5m)
       if (i <= 6) {
         dist = 0.92 + random() * 0.65;
-        scale = 0.88 + random() * 0.18;
-        baseY = 0.22 + random() * 0.12;
+        baseY = 0.24 + random() * 0.14;
       } else if (i <= 16) {
         dist = 2.2 + random() * 2.8;
-        scale = 1.05 + random() * 0.35;
-        baseY = 0.12 + random() * 0.28;
+        baseY = 0.18 + random() * 0.28;
       } else {
         dist = 5.8 + random() * 7.5;
-        scale = 1.45 + random() * 0.85;
-        baseY = 0.15 + random() * 0.40;
+        baseY = 0.22 + random() * 0.40;
       }
 
       // Distribute evenly around 360 degrees with natural organic jitter
-      let angle = ((i - 1) / gardenCount) * Math.PI * 2 + (random() - 0.5) * 0.45;
+      const angle = ((i - 1) / gardenCount) * Math.PI * 2 + (random() - 0.5) * 0.45;
 
       // Keep clear of seated user's central focal corridor (|x| < 0.28 && z in [-0.85, -0.4])
       let x = Math.cos(angle) * dist;
@@ -668,6 +665,13 @@ export class GlowingFlower {
       if (Math.abs(x) < 0.32 && z > -0.95 && z < -0.4) {
         x += x >= 0 ? 0.45 : -0.45;
       }
+
+      // Scale each garden lotus so its apparent size from the seated user's viewpoint (0, 1.2, 0)
+      // is ~70-100% of the main centre lotus (which sits at 0.68m distance with scale 1.0),
+      // preserving natural variation and clear visibility across all distances.
+      const eyeDist = Math.sqrt(x * x + (baseY - 1.2) * (baseY - 1.2) + z * z);
+      const apparentRatio = 0.70 + random() * 0.30;
+      scale = (eyeDist / 0.68) * apparentRatio;
 
       const flowerPos = new Vector3(x, baseY, z);
       const rotY = random() * Math.PI * 2;
@@ -1071,7 +1075,7 @@ export class GlowingFlower {
       const fl = this.instances[f];
 
       // Subtle water bobbing on the cosmic ocean
-      const bob = Math.sin(relativeTime * 1.5 + fl.bobPhase) * 0.014 * fl.scale;
+      const bob = Math.sin(relativeTime * 1.5 + fl.bobPhase) * Math.min(0.045, 0.014 * Math.sqrt(fl.scale));
       fl.rootGroup.position.set(fl.basePosition.x, fl.baseY + bob, fl.basePosition.z);
 
       // Smooth scale fade-in during 55s-65s
