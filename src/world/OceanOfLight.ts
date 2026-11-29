@@ -320,6 +320,7 @@ export class OceanOfLight {
       this.floatingLotuses.setMatrixAt(i, this.scratchMat4);
     }
     this.floatingLotuses.instanceMatrix.needsUpdate = true;
+    this.floatingLotuses.visible = false; // Suppressed in favor of 360° interactive crystal lotus garden
     this.group.add(this.floatingLotuses);
 
     // 3. Ethereal Curtains of Light: 6 Icelandic Aurora curtains wrapped 360° around the user

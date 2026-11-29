@@ -99,12 +99,9 @@ export class ExperienceWorld {
     const pos = targetPos || this.waveOrigin;
     this.waves.emitWave(pos, 3.8, 3.0);
 
-    // If touching specifically near the crystal lotus flower, trigger petal reaction
+    // If touching specifically near any crystal lotus flower, trigger petal reaction
     if (this.glowingFlower.group.visible && targetPos) {
-      const flowerPos = this.glowingFlower.flowerRoot.position;
-      if (targetPos.distanceTo(flowerPos) < 0.14) {
-        this.glowingFlower.triggerTouch();
-      }
+      this.glowingFlower.triggerTouchNear(targetPos, 0.25);
     }
 
     // If touching near any infinite bloom lotus flower in Phase 3
