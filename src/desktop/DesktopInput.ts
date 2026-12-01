@@ -18,6 +18,9 @@ export class DesktopInput {
   private isDraggingGrab = false;
   private isDraggingCityBlock = false;
   private isDraggingPlanet = false;
+  private isDraggingVoxelBlock = false;
+  private voxelGrabDistance = 1.25;
+  private lastFrameTimeMs = performance.now();
   private cityDragCumulative = new Vector3();
   private planetDragCumulative = new Vector3();
   private lastMouseX = 0;
@@ -78,6 +81,31 @@ export class DesktopInput {
     const rect = this.domElement.getBoundingClientRect();
     this.mouseVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouseVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    // Check if user clicked the secret Voxel Easter Egg collectible
+    if (experienceWorld?.voxelEasterEgg?.canTrigger()) {
+      this.raycaster.setFromCamera(this.mouseVec, this.camera);
+      if (experienceWorld.voxelEasterEgg.hitTest(this.raycaster.ray.origin, this.raycaster.ray.direction, 8.0)) {
+        experienceWorld.triggerVoxelEasterEgg('collectible');
+        return;
+      }
+    }
+
+    // Check if user clicked an interactive voxel block or floating collectible inside the Voxel Universe
+    if (experienceWorld?.voxelEasterEgg?.isVoxelWorldInteractive()) {
+      this.raycaster.setFromCamera(this.mouseVec, this.camera);
+      if (experienceWorld.voxelEasterEgg.tryCollectFloatingCube(this.raycaster.ray.origin, this.raycaster.ray.direction, 6.0)) {
+        return;
+      }
+      const hitVoxel = experienceWorld.voxelEasterEgg.hitTestVoxelBlock(this.raycaster.ray.origin, this.raycaster.ray.direction, 6.0);
+      if (hitVoxel) {
+        this.isDraggingVoxelBlock = true;
+        this.voxelGrabDistance = Math.max(0.7, Math.min(3.0, this.camera.position.distanceTo(hitVoxel.pos)));
+        const startPos = new Vector3().copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, this.voxelGrabDistance);
+        experienceWorld.voxelEasterEgg.handleVoxelGrabStart('desktop', hitVoxel, startPos);
+        return;
+      }
+    }
 
     // Check if user clicked an interactive planet in the SolarSystem
     if (experienceWorld?.solarSystem?.group.visible) {
@@ -153,6 +181,19 @@ export class DesktopInput {
     this.mouseVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     if (!this.isPointerDown) {
+      // Hover test for secret Voxel Easter Egg collectible or Voxel Universe interactive blocks
+      if (experienceWorld?.voxelEasterEgg?.canTrigger()) {
+        this.raycaster.setFromCamera(this.mouseVec, this.camera);
+        const hitEgg = experienceWorld.voxelEasterEgg.hoverTest(this.raycaster.ray.origin, this.raycaster.ray.direction, 8.0);
+        this.domElement.style.cursor = hitEgg ? 'pointer' : '';
+      } else if (experienceWorld?.voxelEasterEgg?.isVoxelWorldInteractive()) {
+        this.raycaster.setFromCamera(this.mouseVec, this.camera);
+        const hitVoxel = experienceWorld.voxelEasterEgg.hoverTestVoxelWorld(this.raycaster.ray.origin, this.raycaster.ray.direction, 6.0);
+        this.domElement.style.cursor = hitVoxel ? 'pointer' : '';
+      } else if (this.domElement.style.cursor === 'pointer') {
+        this.domElement.style.cursor = '';
+      }
+
       // Hover test for interactive city blocks
       if (experienceWorld?.citySystem) {
         const hovered = experienceWorld.citySystem.interaction.hitTest(this.camera, this.mouseVec);
@@ -180,7 +221,14 @@ export class DesktopInput {
 
     if (experienceState.xrState === 'ACTIVE') return;
 
-    if (this.isDraggingPlanet && experienceWorld?.solarSystem) {
+    if (this.isDraggingVoxelBlock && experienceWorld?.voxelEasterEgg) {
+      const nowMs = performance.now();
+      const dt = Math.max(0.005, (nowMs - this.lastFrameTimeMs) / 1000);
+      this.lastFrameTimeMs = nowMs;
+      this.raycaster.setFromCamera(this.mouseVec, this.camera);
+      const currentPos = new Vector3().copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, this.voxelGrabDistance);
+      experienceWorld.voxelEasterEgg.handleVoxelGrabUpdate('desktop', currentPos, dt);
+    } else if (this.isDraggingPlanet && experienceWorld?.solarSystem) {
       if (this.domElement) {
         const rect = this.domElement.getBoundingClientRect();
         this.mouseVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -220,6 +268,10 @@ export class DesktopInput {
 
   private onMouseUp(): void {
     this.isPointerDown = false;
+    if (this.isDraggingVoxelBlock && experienceWorld?.voxelEasterEgg) {
+      this.isDraggingVoxelBlock = false;
+      experienceWorld.voxelEasterEgg.handleVoxelGrabEnd('desktop');
+    }
     if (this.isDraggingPlanet && experienceWorld?.solarSystem) {
       this.isDraggingPlanet = false;
       experienceWorld.solarSystem.handleGrabEnd('desktop');

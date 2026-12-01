@@ -187,7 +187,65 @@ export class CityXRInput {
       }
     }
 
+    // 1.6 If currently grabbing an interactive voxel block inside VoxelEasterEgg
+    if (experienceWorld?.voxelEasterEgg?.isVoxelWorldInteractive()) {
+      const playerAny = this.world.player as any;
+      if (experienceWorld.voxelEasterEgg.isHoldingVoxelBlock('left') && hasLeft) {
+        const trackSpace = this.planetGrabSpace.left === 'indexTip'
+          ? (playerAny?.indexTipSpaces?.left || leftGrip)
+          : leftGrip;
+        trackSpace.updateMatrixWorld();
+        this.controllerWorldPos.setFromMatrixPosition(trackSpace.matrixWorld);
+        experienceWorld.voxelEasterEgg.handleVoxelGrabUpdate('left', this.controllerWorldPos, deltaSec);
+      }
+      if (experienceWorld.voxelEasterEgg.isHoldingVoxelBlock('right') && hasRight) {
+        const trackSpace = this.planetGrabSpace.right === 'indexTip'
+          ? (playerAny?.indexTipSpaces?.right || rightGrip)
+          : rightGrip;
+        trackSpace.updateMatrixWorld();
+        this.controllerWorldPos.setFromMatrixPosition(trackSpace.matrixWorld);
+        experienceWorld.voxelEasterEgg.handleVoxelGrabUpdate('right', this.controllerWorldPos, deltaSec);
+      }
+
+      // Direct hand/controller proximity collection of floating voxel cubes
+      if (hasRight) {
+        this.scratchPos2.setFromMatrixPosition(rightGrip.matrixWorld);
+        experienceWorld.voxelEasterEgg.tryCollectFloatingCubePoint(this.scratchPos2, 0.18);
+      }
+      if (hasLeft) {
+        this.scratchPos2.setFromMatrixPosition(leftGrip.matrixWorld);
+        experienceWorld.voxelEasterEgg.tryCollectFloatingCubePoint(this.scratchPos2, 0.18);
+      }
+    }
+
     // 2. Otherwise, perform targeting/hover detection using controller ray or proximity
+    // Hover test for secret Voxel Easter Egg collectible (either controller ray)
+    if (experienceWorld?.voxelEasterEgg?.canTrigger()) {
+      let eggHovered = false;
+      if (hasRight) {
+        this.rayOrigin.setFromMatrixPosition(rightRay.matrixWorld);
+        this.rayDirection.set(0, 0, -1).transformDirection(rightRay.matrixWorld).normalize();
+        eggHovered = experienceWorld.voxelEasterEgg.hoverTest(this.rayOrigin, this.rayDirection, 6.5);
+      }
+      if (!eggHovered && hasLeft) {
+        this.rayOrigin.setFromMatrixPosition(leftRay.matrixWorld);
+        this.rayDirection.set(0, 0, -1).transformDirection(leftRay.matrixWorld).normalize();
+        experienceWorld.voxelEasterEgg.hoverTest(this.rayOrigin, this.rayDirection, 6.5);
+      }
+    } else if (experienceWorld?.voxelEasterEgg?.isVoxelWorldInteractive()) {
+      let voxelHovered = false;
+      if (hasRight) {
+        this.rayOrigin.setFromMatrixPosition(rightRay.matrixWorld);
+        this.rayDirection.set(0, 0, -1).transformDirection(rightRay.matrixWorld).normalize();
+        voxelHovered = experienceWorld.voxelEasterEgg.hoverTestVoxelWorld(this.rayOrigin, this.rayDirection, 6.0);
+      }
+      if (!voxelHovered && hasLeft) {
+        this.rayOrigin.setFromMatrixPosition(leftRay.matrixWorld);
+        this.rayDirection.set(0, 0, -1).transformDirection(leftRay.matrixWorld).normalize();
+        experienceWorld.voxelEasterEgg.hoverTestVoxelWorld(this.rayOrigin, this.rayDirection, 6.0);
+      }
+    }
+
     // Check right controller first (preferred dominant hand), then left controller
     let targetedBlock: CityBlock | null = null;
 
@@ -247,6 +305,104 @@ export class CityXRInput {
 
     grip.updateMatrixWorld();
     ray.updateMatrixWorld();
+
+    // 0. Check secret Voxel Easter Egg collectible first (controllers & Quest hand tracking)
+    if (experienceWorld?.voxelEasterEgg?.canTrigger()) {
+      const playerAny = this.world.player as any;
+      const indexTip = playerAny?.indexTipSpaces?.[handedness];
+      let hitEgg = false;
+
+      if (indexTip) {
+        indexTip.updateMatrixWorld();
+        this.scratchPos2.setFromMatrixPosition(indexTip.matrixWorld);
+        if (this.scratchPos2.lengthSq() > 0.0001) {
+          hitEgg = experienceWorld.voxelEasterEgg.hitTestPoint(this.scratchPos2, 0.18);
+        }
+      }
+
+      if (!hitEgg) {
+        this.scratchPos2.setFromMatrixPosition(grip.matrixWorld);
+        if (this.scratchPos2.lengthSq() > 0.0001) {
+          hitEgg = experienceWorld.voxelEasterEgg.hitTestPoint(this.scratchPos2, 0.18);
+        }
+      }
+
+      if (!hitEgg) {
+        this.rayOrigin.setFromMatrixPosition(ray.matrixWorld);
+        this.rayDirection.set(0, 0, -1).transformDirection(ray.matrixWorld).normalize();
+        hitEgg = experienceWorld.voxelEasterEgg.hitTest(this.rayOrigin, this.rayDirection, 6.5);
+      }
+
+      if (hitEgg) {
+        experienceWorld.triggerVoxelEasterEgg('collectible');
+        interactionDebugState.logEvent('voxelEasterEggTriggered', handedness);
+        return;
+      }
+    }
+
+    // 0.5 Interactive Voxel Universe blocks & floating collectibles
+    if (experienceWorld?.voxelEasterEgg?.isVoxelWorldInteractive()) {
+      const playerAny = this.world.player as any;
+      const indexTip = playerAny?.indexTipSpaces?.[handedness];
+      const isHand = Boolean((e.inputSource as any)?.hand);
+      let grabMode: 'grip' | 'indexTip' = isHand && indexTip ? 'indexTip' : 'grip';
+
+      // A. Floating collectible cube (proximity or raycast)
+      this.scratchPos2.setFromMatrixPosition(grip.matrixWorld);
+      if (experienceWorld.voxelEasterEgg.tryCollectFloatingCubePoint(this.scratchPos2, 0.2)) {
+        interactionDebugState.logEvent('voxelCubeCollected', handedness);
+        return;
+      }
+      this.rayOrigin.setFromMatrixPosition(ray.matrixWorld);
+      this.rayDirection.set(0, 0, -1).transformDirection(ray.matrixWorld).normalize();
+      if (experienceWorld.voxelEasterEgg.tryCollectFloatingCube(this.rayOrigin, this.rayDirection, 6.0)) {
+        interactionDebugState.logEvent('voxelCubeCollected', handedness);
+        return;
+      }
+
+      // B. Interactive voxel block grab (proximity first, then raycast)
+      let hitVoxel = null;
+      if (indexTip) {
+        indexTip.updateMatrixWorld();
+        this.scratchPos2.setFromMatrixPosition(indexTip.matrixWorld);
+        if (this.scratchPos2.lengthSq() > 0.0001) {
+          hitVoxel = experienceWorld.voxelEasterEgg.hitTestVoxelBlockPoint(this.scratchPos2, 0.18);
+          if (hitVoxel) {
+            grabMode = 'indexTip';
+            this.controllerWorldPos.copy(this.scratchPos2);
+          }
+        }
+      }
+      if (!hitVoxel) {
+        this.scratchPos2.setFromMatrixPosition(grip.matrixWorld);
+        if (this.scratchPos2.lengthSq() > 0.0001) {
+          hitVoxel = experienceWorld.voxelEasterEgg.hitTestVoxelBlockPoint(this.scratchPos2, 0.18);
+          if (hitVoxel) {
+            grabMode = 'grip';
+            this.controllerWorldPos.copy(this.scratchPos2);
+          }
+        }
+      }
+      if (!hitVoxel) {
+        hitVoxel = experienceWorld.voxelEasterEgg.hitTestVoxelBlock(this.rayOrigin, this.rayDirection, 6.0);
+        if (hitVoxel) {
+          const trackSpace = (isHand && indexTip) ? indexTip : grip;
+          trackSpace.updateMatrixWorld();
+          this.controllerWorldPos.setFromMatrixPosition(trackSpace.matrixWorld);
+          if (this.controllerWorldPos.lengthSq() <= 0.0001) {
+            this.controllerWorldPos.copy(this.rayOrigin);
+          }
+        }
+      }
+
+      if (hitVoxel) {
+        this.planetGrabSpace[handedness] = grabMode;
+        if (experienceWorld.voxelEasterEgg.handleVoxelGrabStart(handedness, hitVoxel, this.controllerWorldPos)) {
+          interactionDebugState.logEvent(`voxelBlockGrabbed (${hitVoxel.id})`, handedness);
+          return;
+        }
+      }
+    }
 
     // Check SolarSystem planet interaction first if SolarSystem is active (controllers & Quest 3S hand tracking)
     if (experienceWorld?.solarSystem?.group.visible) {
@@ -333,6 +489,13 @@ export class CityXRInput {
   private handleXRInputEnd(e: XRInputSourceEvent, eventType: 'select' | 'squeeze'): void {
     const handedness = (e.inputSource.handedness as 'left' | 'right') || 'right';
     interactionDebugState.logEvent(`${eventType}End (${handedness})`, 'XRInput');
+
+    // Check if releasing a grabbed voxel block
+    if (experienceWorld?.voxelEasterEgg?.isHoldingVoxelBlock(handedness)) {
+      experienceWorld.voxelEasterEgg.handleVoxelGrabEnd(handedness);
+      interactionDebugState.logEvent('voxelBlockReleased', handedness);
+      return;
+    }
 
     // Check if releasing a grabbed planet
     if (experienceWorld?.solarSystem?.isHoldingPlanet(handedness)) {

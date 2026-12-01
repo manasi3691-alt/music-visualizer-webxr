@@ -128,6 +128,7 @@ export class CosmicFireworks {
   private nextAmbientGlitterCursor = 0;
   private spawnRegionCursor = 0;
   private masterAlpha = 0;
+  private customBurstOverrideTimer = 0;
 
   // Ocean reflection flashes
   private activeFlashes: FireworkFlash[] = [
@@ -359,11 +360,39 @@ export class CosmicFireworks {
   }
 
   /**
+   * Triggers immediate custom firework bursts at a specific world position (e.g. Easter Egg star explosion).
+   */
+  triggerCustomBurst(center: Vector3, count = 2): void {
+    this.customBurstOverrideTimer = 3.6;
+    this.group.visible = true;
+    this.masterAlpha = 1.0;
+    this.coreMat.uniforms.uMasterAlpha.value = 1.0;
+    this.trailMat.uniforms.uMasterAlpha.value = 1.0;
+    this.glitterMat.uniforms.uMasterAlpha.value = 1.0;
+
+    for (let i = 0; i < count; i++) {
+      this.scratchPos.set(
+        center.x + (i === 0 ? 0 : (Math.random() - 0.5) * 1.4),
+        center.y + (i === 0 ? 0 : (Math.random() - 0.5) * 0.9),
+        center.z + (i === 0 ? 0 : (Math.random() - 0.5) * 1.2),
+      );
+      this.spawnFirework(135.0, true, 0.85, 0.85, this.scratchPos);
+    }
+  }
+
+  /**
    * Main per-frame update synchronized with song progression & audio FFT.
    */
   update(deltaSec: number, relativeTime: number, metrics?: AudioMetrics): void {
-    // Inactive during Phase 1 and initial Phase 2 lotus + bubble discovery (t < 82s)
-    if (relativeTime < FIREWORKS_TIMELINE.tStart || relativeTime >= FIREWORKS_TIMELINE.tEnd) {
+    const dt = Math.min(0.05, Math.max(0.001, deltaSec));
+    const inTimelineWindow = relativeTime >= FIREWORKS_TIMELINE.tStart && relativeTime < FIREWORKS_TIMELINE.tEnd;
+
+    if (this.customBurstOverrideTimer > 0) {
+      this.customBurstOverrideTimer = Math.max(0, this.customBurstOverrideTimer - dt);
+    }
+
+    // Inactive during Phase 1 and initial Phase 2 lotus + bubble discovery unless custom burst is active
+    if (!inTimelineWindow && this.customBurstOverrideTimer <= 0) {
       if (this.group.visible) {
         this.reset();
       }
@@ -372,11 +401,11 @@ export class CosmicFireworks {
 
     this.group.visible = true;
 
-    const dt = Math.min(0.05, Math.max(0.001, deltaSec));
-
     // Gradual introduction (82s-112s), full display (112s-158s), gentle fade into sparkles (158s-175s)
     let introFactor = 1.0;
-    if (relativeTime < FIREWORKS_TIMELINE.tFullStart) {
+    if (!inTimelineWindow && this.customBurstOverrideTimer > 0) {
+      this.masterAlpha = Math.min(1.0, this.customBurstOverrideTimer / 0.8);
+    } else if (relativeTime < FIREWORKS_TIMELINE.tFullStart) {
       introFactor = (relativeTime - FIREWORKS_TIMELINE.tStart) / (FIREWORKS_TIMELINE.tFullStart - FIREWORKS_TIMELINE.tStart);
       this.masterAlpha = Math.min(1.0, introFactor * 1.35);
     } else if (relativeTime < FIREWORKS_TIMELINE.tPostClimax) {
@@ -387,7 +416,7 @@ export class CosmicFireworks {
     }
 
     this.coreMat.uniforms.uMasterAlpha.value = this.masterAlpha;
-    this.trailMat.uniforms.uMasterAlpha.value = relativeTime >= FIREWORKS_TIMELINE.tPostClimax
+    this.trailMat.uniforms.uMasterAlpha.value = (inTimelineWindow && relativeTime >= FIREWORKS_TIMELINE.tPostClimax)
       ? this.masterAlpha * Math.max(0, 1.0 - (relativeTime - FIREWORKS_TIMELINE.tPostClimax) / 5.0)
       : this.masterAlpha;
     this.glitterMat.uniforms.uMasterAlpha.value = this.masterAlpha;
@@ -398,11 +427,13 @@ export class CosmicFireworks {
     const energy = metrics?.energy ?? 0;
     const beat = metrics?.beat ?? 0;
 
-    // ─── Spawning Logic (stopped after climax at 158s) ──────────────────────
-    const isClimaxWindow = relativeTime >= FIREWORKS_TIMELINE.tClimaxStart && relativeTime < FIREWORKS_TIMELINE.tPostClimax;
-    const isPostClimax = relativeTime >= FIREWORKS_TIMELINE.tPostClimax;
+    // ─── Spawning Logic (stopped after climax at 158s, skipped during custom-only burst) ───
+    const isClimaxWindow = inTimelineWindow && relativeTime >= FIREWORKS_TIMELINE.tClimaxStart && relativeTime < FIREWORKS_TIMELINE.tPostClimax;
+    const isPostClimax = inTimelineWindow && relativeTime >= FIREWORKS_TIMELINE.tPostClimax;
 
-    if (!isPostClimax) {
+    if (!inTimelineWindow) {
+      // Custom burst only: do not auto-spawn timeline shells
+    } else if (!isPostClimax) {
       // Handle backward seeking gracefully
       if (relativeTime < this.lastLaunchTime) {
         this.lastLaunchTime = relativeTime - 1.5;
@@ -639,7 +670,8 @@ export class CosmicFireworks {
     relativeTime: number,
     isLarge: boolean,
     bassBoost: number,
-    sparkleBoost: number
+    sparkleBoost: number,
+    overrideCenter?: Vector3
   ): void {
     let shellIdx = -1;
     for (let s = 0; s < this.maxShells; s++) {
@@ -692,10 +724,19 @@ export class CosmicFireworks {
       distance = 25.0 + Math.random() * 18.0;
     }
 
-    const cosE = Math.cos(elevation);
-    const cx = Math.sin(azimuth) * distance * cosE;
-    const cy = 2.0 + Math.sin(elevation) * distance;
-    const cz = -Math.cos(azimuth) * distance * cosE; // -Z is forward
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    if (overrideCenter) {
+      cx = overrideCenter.x;
+      cy = overrideCenter.y;
+      cz = overrideCenter.z;
+    } else {
+      const cosE = Math.cos(elevation);
+      cx = Math.sin(azimuth) * distance * cosE;
+      cy = 2.0 + Math.sin(elevation) * distance;
+      cz = -Math.cos(azimuth) * distance * cosE; // -Z is forward
+    }
 
     shell.center.set(cx, cy, cz);
     shell.active = true;

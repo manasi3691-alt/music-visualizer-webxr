@@ -164,10 +164,16 @@ export class ExperienceApp {
       }
     }
 
-    // 7. Keyboard shortcuts (R = Replay, D = Debug; Space/M/Tab/Arrows handled by WristUIController)
+    // 7. Keyboard shortcuts (R = Replay, D = Debug, V = Dev Voxel Easter Egg; Space/M/Tab/Arrows handled by WristUIController)
+    const isDev = import.meta.env.DEV || window.location.search.includes('debug=1');
+    if (isDev) {
+      (window as any).triggerVoxelEasterEgg = () => experienceWorld?.triggerVoxelEasterEgg('dev');
+    }
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyD') {
         this.toggleDebug();
+      } else if (e.code === 'KeyV' && isDev) {
+        experienceWorld?.triggerVoxelEasterEgg('dev');
       } else if (e.code === 'KeyR') {
         if (experienceState.phase !== 'LOADING' && experienceState.phase !== 'READY' && experienceState.phase !== 'ERROR') {
           this.replay();
@@ -318,6 +324,9 @@ export class ExperienceApp {
           ${hasVR
             ? 'Put on your Meta Quest headset. Remain seated.<br/>Look around in 360° to explore the cosmic architecture.'
             : 'Remain seated. Look around.<br/>Interact with the world through touch, grab, and music.'}
+          <div style="margin-top: 8px; font-size: 11px; color: #67d8e8; opacity: 0.85;">
+            Secret: Look left for a glowing cyan-magenta anomaly crystal.
+          </div>
         </div>
       </div>
     `;
@@ -406,6 +415,7 @@ export class ExperienceApp {
       <hr style="border:0; border-top:1px solid #446; margin:4px 0;"/>
       <b>Wrist Poke Sphere:</b> ${dbg.wristActivationZoneExists ? '<span style="color:#4f8;">EXISTS</span>' : 'NO'} | Poke Detected: ${dbg.lastWristPokeDetected ? 'YES' : 'NO'}<br/>
       <b>Wrist Menu Open:</b> ${dbg.wristMenuOpen ? '<span style="color:#c8f;">OPEN</span>' : 'CLOSED'}<br/>
+      <b>Secret Discovery:</b> Look left (-1.12, 1.18, -0.58) for the glowing crystal &amp; click/touch it [Dev: V]<br/>
       <b>Errors:</b> ${dbg.lastError}
     `;
   }

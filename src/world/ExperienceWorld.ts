@@ -28,6 +28,7 @@ import { GlowingFlower } from './GlowingFlower.js';
 import { OceanOfLight } from './OceanOfLight.js';
 import { CosmicFireworks } from './CosmicFireworks.js';
 import { LightTrails } from './LightTrails.js';
+import { VoxelEasterEgg } from './VoxelEasterEgg.js';
 import { Camera, World } from '@iwsdk/core';
 // Removed duplicate import
 
@@ -51,6 +52,7 @@ export class ExperienceWorld {
   readonly immersiveArchitecture: ImmersiveArchitecture;
   readonly goldenSanctuary: GoldenSanctuary;
   readonly soundBubbles: SoundBubbles;
+  readonly voxelEasterEgg: VoxelEasterEgg;
 
   // Final cinematic controller (official ending)
   public finalCinematic: FinalCinematic;
@@ -58,6 +60,8 @@ export class ExperienceWorld {
 
   private waveOrigin = new Vector3(0, 1.1, -1.0);
   private scratchHandPos = new Vector3();
+  private originalSceneGroups: Group[] = [];
+  private savedVisibilityMap: Map<Group, boolean> = new Map();
 
   constructor(isQuest = false) {
     this.atmosphere = new Atmosphere();
@@ -77,6 +81,7 @@ export class ExperienceWorld {
     this.immersiveArchitecture = new ImmersiveArchitecture(isQuest);
     this.goldenSanctuary = new GoldenSanctuary(isQuest);
     this.soundBubbles = new SoundBubbles(isQuest);
+    this.voxelEasterEgg = new VoxelEasterEgg(isQuest, this.cosmicFireworks);
 
     // Final cinematic controller
     // Final cinematic controller
@@ -109,6 +114,58 @@ export class ExperienceWorld {
     this.rootGroup.add(this.goldenSanctuary.group);
     this.rootGroup.add(this.soundBubbles.group);
     this.rootGroup.add(this.finalCinematic.group);
+    this.rootGroup.add(this.voxelEasterEgg.group);
+
+    this.originalSceneGroups = [
+      this.atmosphere.group,
+      this.lighting.group,
+      this.oceanOfLight.group,
+      this.lightTrails.group,
+      this.citySystem.group,
+      this.structures.group,
+      this.organicForms.group,
+      this.glowingFlower.group,
+      this.particles.group,
+      this.waves.group,
+      this.shootingStarUniverse.group,
+      this.solarSystem.group,
+      this.immersiveArchitecture.group,
+      this.goldenSanctuary.group,
+      this.soundBubbles.group,
+      this.finalCinematic.group,
+    ];
+
+    this.voxelEasterEgg.setSceneHooks({
+      onHideOriginalScene: () => {
+        for (const g of this.originalSceneGroups) {
+          g.visible = false;
+        }
+      },
+      onRestoreOriginalScene: () => {
+        for (const g of this.originalSceneGroups) {
+          const prev = this.savedVisibilityMap.get(g);
+          if (prev !== undefined) {
+            g.visible = prev;
+          }
+        }
+      },
+      onSetOriginalVisibility: (visible: boolean) => {
+        for (const g of this.originalSceneGroups) {
+          const prev = this.savedVisibilityMap.get(g) ?? false;
+          g.visible = prev && visible;
+        }
+      },
+    });
+  }
+
+  /** Trigger the secret Voxel Universe + Giant Star Explosion Easter Egg */
+  triggerVoxelEasterEgg(source: 'collectible' | 'dev' = 'collectible'): boolean {
+    if (!this.voxelEasterEgg.canTrigger()) return false;
+    this.savedVisibilityMap.clear();
+    for (const g of this.originalSceneGroups) {
+      this.savedVisibilityMap.set(g, g.visible);
+    }
+    return this.voxelEasterEgg.trigger(source);
   }
 
   /** Called when user touches/pokes an element */
@@ -164,6 +221,15 @@ export class ExperienceWorld {
 
   /** Update visual systems in strict order */
   update(frameData: ConductorFrameData, metrics: AudioMetrics, deltaSec: number, world?: World, camera?: Camera): void {
+    this.voxelEasterEgg.update(deltaSec, metrics, camera);
+    this.rootGroup.position.copy(this.voxelEasterEgg.getWorldJitterOffset());
+
+    if (this.voxelEasterEgg.isReplacingOriginalScene()) {
+      // Keep CosmicFireworks updating for the giant star explosion burst, while preserving original subsystems' state
+      this.cosmicFireworks.update(deltaSec, frameData.relativeTime, metrics);
+      return;
+    }
+
     this.lighting.update(frameData, metrics);
     this.atmosphere.update(frameData, metrics);
 
@@ -238,9 +304,12 @@ export class ExperienceWorld {
     this.immersiveArchitecture.reset();
     this.goldenSanctuary.reset();
     this.soundBubbles.reset();
+    this.voxelEasterEgg.reset();
+    this.rootGroup.position.set(0, 0, 0);
   }
 
   dispose(): void {
+    this.voxelEasterEgg.dispose();
     this.atmosphere.dispose();
     this.organicForms.dispose();
     this.structures.dispose();
