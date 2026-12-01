@@ -53,11 +53,6 @@ export type FloatingControlId =
   | 'rewind'
   | 'forward'
   | 'volume'
-  | 'envCity'
-  | 'envLotus'
-  | 'envBloom'
-  | 'envSolar'
-  | 'envVoxel'
   | 'close'
   | 'handle';
 
@@ -359,10 +354,10 @@ export class FloatingMusicPlayer {
     this.disposables.push(nodeMat);
 
     const nodeCoords: [number, number][] = [
-      [-0.175, 0.082],
-      [0.175, 0.082],
-      [-0.175, -0.082],
-      [0.175, -0.082],
+      [-0.135, 0.068],
+      [0.135, 0.068],
+      [-0.135, -0.066],
+      [0.135, -0.066],
     ];
     for (const [nx, ny] of nodeCoords) {
       const node = new Mesh(nodeGeo, nodeMat);
@@ -372,17 +367,17 @@ export class FloatingMusicPlayer {
     }
 
     // Central 3D Precessing Silver & Cyan Gimbal Rings around Play/Pause Hero Core
-    const silverGimbalGeo = new TorusGeometry(0.039, 0.0012, 10, 48);
+    const silverGimbalGeo = new TorusGeometry(0.043, 0.0012, 10, 48);
     this.disposables.push(silverGimbalGeo);
     this.silverGimbalRing = new Mesh(silverGimbalGeo, silverMat);
-    this.silverGimbalRing.position.set(0, 0.016, 0.022);
+    this.silverGimbalRing.position.set(0, -0.002, 0.022);
     this.silverGimbalRing.rotation.set(0.24, -0.18, 0);
     this.panelContainer.add(this.silverGimbalRing);
 
-    const cyanGimbalGeo = new TorusGeometry(0.045, 0.0015, 10, 48);
+    const cyanGimbalGeo = new TorusGeometry(0.049, 0.0015, 10, 48);
     this.disposables.push(cyanGimbalGeo);
     this.cyanGimbalRing = new Mesh(cyanGimbalGeo, cyanGlowMat);
-    this.cyanGimbalRing.position.set(0, 0.016, 0.020);
+    this.cyanGimbalRing.position.set(0, -0.002, 0.020);
     this.cyanGimbalRing.rotation.set(-0.20, 0.25, 0);
     this.panelContainer.add(this.cyanGimbalRing);
   }
@@ -563,8 +558,8 @@ export class FloatingMusicPlayer {
       for (let i = 0; i <= segs; i++) {
         const t = i / segs; // 0..1 left to right
         const angle = (t - 0.5) * (Math.PI * 0.54);
-        const x = Math.sin(angle) * 0.165;
-        const archY = 0.092 + Math.cos(angle) * 0.015 + stripV * 0.008;
+        const x = Math.sin(angle) * 0.145;
+        const archY = 0.075 + Math.cos(angle) * 0.015 + stripV * 0.008;
         const z = this.cockpitZOffset(x, archY, R) + 0.012;
         positions.push(x, archY, z);
         uvs.push(t, j);
@@ -662,8 +657,8 @@ export class FloatingMusicPlayer {
 
   private updateBeadPosition(pct: number): void {
     const angle = (pct - 0.5) * (Math.PI * 0.54);
-    const x = Math.sin(angle) * 0.165 * 0.945; // matches 14..498 padding inside 512px
-    const y = 0.092 + Math.cos(angle) * 0.015;
+    const x = Math.sin(angle) * 0.145 * 0.945; // matches 14..498 padding inside 512px
+    const y = 0.075 + Math.cos(angle) * 0.015;
     const z = this.cockpitZOffset(x, y, HOLOGRAPHIC_UI_DIMENSIONS.curveRadius) + 0.015;
     this.progressBead.position.set(x, y, z);
   }
@@ -691,7 +686,7 @@ export class FloatingMusicPlayer {
 
     const pillMesh = new Mesh(pillGeo, pillMat);
     pillMesh.name = 'HoloUI_TelemetryPill';
-    pillMesh.position.set(0, 0.072, 0.015);
+    pillMesh.position.set(0, 0.056, 0.015);
     pillMesh.renderOrder = 15;
     this.panelContainer.add(pillMesh);
   }
@@ -727,72 +722,62 @@ export class FloatingMusicPlayer {
   // ─── Layer 2: Seven 3D Floating Crystal Control Pods ───────────────────────
 
   private buildControlPods(): void {
-    const transportY = 0.016;
-
     // 1. Center Hero Play / Pause Core (Start / Resume / Pause)
     this.playPauseButton = this.createControlPod(
       'playPause',
-      0, transportY,
+      0, -0.002,
       HOLOGRAPHIC_UI_DIMENSIONS.centerButtonRadius,
       MUSIC_UI_PALETTE.playPaused,
       true
     );
 
-    // 2. Stop (Mid-Left)
-    this.createControlPod(
-      'stop',
-      -0.058, transportY,
-      HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
-      MUSIC_UI_PALETTE.glassTint
-    );
-
-    // 3. Rewind 10s (Outer-Left)
+    // 2. Rewind 10s (Mid-Left)
     this.createControlPod(
       'rewind',
-      -0.112, transportY + 0.008,
-      HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
+      -0.088, 0.002,
+      HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
       MUSIC_UI_PALETTE.glassTint
     );
 
-    // 4. Restart Track (Left Wing)
-    this.createControlPod(
-      'restart',
-      -0.165, transportY + 0.016,
-      HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
-      MUSIC_UI_PALETTE.glassTint
-    );
-
-    // 5. Forward 10s (Mid-Right)
+    // 3. Forward 10s (Mid-Right)
     this.createControlPod(
       'forward',
-      0.058, transportY,
+      0.088, 0.002,
       HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
       MUSIC_UI_PALETTE.glassTint
     );
 
-    // 6. Volume Control (Outer-Right)
+    // 4. Restart Track (Upper-Left Wing)
+    this.createControlPod(
+      'restart',
+      -0.146, 0.044,
+      HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
+      MUSIC_UI_PALETTE.glassTint
+    );
+
+    // 5. Stop (Upper-Right Wing)
+    this.createControlPod(
+      'stop',
+      0.146, 0.044,
+      HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
+      MUSIC_UI_PALETTE.glassTint
+    );
+
+    // 6. Volume Control (Lower-Left)
     this.volumeButton = this.createControlPod(
       'volume',
-      0.112, transportY + 0.008,
+      -0.068, -0.064,
       HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
       MUSIC_UI_PALETTE.glassTint
     );
 
-    // 7. Hide / Close (X) Button (Right Wing)
+    // 7. Close / Hide (X) Button (Lower-Right)
     this.createControlPod(
       'close',
-      0.165, transportY + 0.016,
+      0.068, -0.064,
       HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
       MUSIC_UI_PALETTE.closeAccent
     );
-
-    // 8. Environment & Experience Navigation Row (Lower Arc)
-    const envY = -0.052;
-    this.createEnvPillPod('envCity', -0.156, envY, 'CITY', '#00f2fe');
-    this.createEnvPillPod('envLotus', -0.078, envY - 0.003, 'LOTUS', '#38d9ff');
-    this.createEnvPillPod('envBloom', 0.0, envY - 0.004, 'BLOOM', '#a78bfa');
-    this.createEnvPillPod('envSolar', 0.078, envY - 0.003, 'SOLAR', '#7dd3fc');
-    this.createEnvPillPod('envVoxel', 0.156, envY, 'VOXEL', '#f472b6');
 
     // Draw initial crisp vector icons
     this.drawControlFace('playPause', false, 1.0);
@@ -802,151 +787,6 @@ export class FloatingMusicPlayer {
     this.drawControlFace('restart', false, 1.0);
     this.drawControlFace('volume', false, 1.0);
     this.drawControlFace('close', false, 1.0);
-  }
-
-  private createEnvPillPod(
-    id: FloatingControlId,
-    x: number,
-    y: number,
-    label: string,
-    accentHex: string
-  ): FloatingButton {
-    const R = HOLOGRAPHIC_UI_DIMENSIONS.curveRadius;
-    const w = HOLOGRAPHIC_UI_DIMENSIONS.envPillWidth;
-    const h = HOLOGRAPHIC_UI_DIMENSIONS.envPillHeight;
-    const r = h * 0.45;
-    const podZ = this.cockpitZOffset(x, y, R) + 0.014;
-
-    const podGroup = new Group();
-    podGroup.name = `HoloUI_Env_${id}`;
-    podGroup.position.set(x, y, podZ);
-    podGroup.rotation.y = -Math.atan2(x, R);
-    this.panelContainer.add(podGroup);
-
-    const pillShape = new Shape();
-    pillShape.moveTo(-w * 0.5 + r, -h * 0.5);
-    pillShape.lineTo(w * 0.5 - r, -h * 0.5);
-    pillShape.absarc(w * 0.5 - r, 0, r, -Math.PI * 0.5, Math.PI * 0.5, false);
-    pillShape.lineTo(-w * 0.5 + r, h * 0.5);
-    pillShape.absarc(-w * 0.5 + r, 0, r, Math.PI * 0.5, Math.PI * 1.5, false);
-
-    const capGeo = new ExtrudeGeometry(pillShape, {
-      depth: 0.005,
-      bevelEnabled: true,
-      bevelSegments: 2,
-      bevelSize: 0.001,
-      bevelThickness: 0.001,
-      curveSegments: 12,
-    });
-    capGeo.center();
-    this.disposables.push(capGeo);
-
-    const accentColor = new Color(accentHex);
-    const capMat = new MeshPhysicalMaterial({
-      color: new Color(MUSIC_UI_PALETTE.innerGlassTint),
-      transparent: true,
-      opacity: 0.84,
-      roughness: 0.12,
-      metalness: 0.2,
-      clearcoat: 1.0,
-      emissive: accentColor,
-      emissiveIntensity: 0.18,
-    });
-    this.disposables.push(capMat);
-
-    const hitMesh = new Mesh(capGeo, capMat);
-    hitMesh.name = `HoloUI_Btn_${id}`;
-    const baseZ = 0.003;
-    hitMesh.position.z = baseZ;
-    podGroup.add(hitMesh);
-
-    const collarGeo = new PlaneGeometry(w * 1.08, h * 1.18);
-    this.disposables.push(collarGeo);
-    const collarMat = new MeshStandardMaterial({
-      color: new Color(MUSIC_UI_PALETTE.silverMetallic),
-      transparent: true,
-      opacity: 0.0,
-      emissive: accentColor,
-      emissiveIntensity: 0.18,
-    });
-    this.disposables.push(collarMat);
-    const collarMesh = new Mesh(collarGeo, collarMat);
-    collarMesh.visible = false;
-    podGroup.add(collarMesh);
-
-    const haloGeo = new PlaneGeometry(w * 1.14, h * 1.28);
-    this.disposables.push(haloGeo);
-    const haloMat = new MeshBasicMaterial({
-      color: accentColor,
-      transparent: true,
-      opacity: 0.0,
-      blending: AdditiveBlending,
-      side: DoubleSide,
-      depthWrite: false,
-    });
-    this.disposables.push(haloMat);
-    const haloMesh = new Mesh(haloGeo, haloMat);
-    haloMesh.position.z = -0.002;
-    podGroup.add(haloMesh);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 96;
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, 256, 96);
-    ctx.fillStyle = 'rgba(7, 19, 41, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(6, 6, 244, 84, 38);
-    ctx.fill();
-    ctx.strokeStyle = accentHex;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.fillStyle = '#f4f9ff';
-    ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 128, 49);
-
-    const texture = new CanvasTexture(canvas);
-    texture.generateMipmaps = true;
-    this.disposables.push(texture);
-
-    const faceGeo = new PlaneGeometry(w * 0.94, h * 0.88);
-    this.disposables.push(faceGeo);
-    const faceMat = new MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      opacity: 0.98,
-      depthWrite: false,
-    });
-    this.disposables.push(faceMat);
-
-    const faceMesh = new Mesh(faceGeo, faceMat);
-    faceMesh.position.z = 0.0042;
-    faceMesh.renderOrder = 20;
-    hitMesh.add(faceMesh);
-
-    const btn: FloatingButton = {
-      id,
-      podGroup,
-      hitMesh,
-      faceMesh,
-      collarMesh,
-      haloMesh,
-      collarMat,
-      haloMat,
-      capMat,
-      baseZ,
-      currentZ: baseZ,
-      canvas,
-      texture,
-      depressed: false,
-      hoverAmount: 0,
-      isTargeted: false,
-      baseColorHex: accentColor.getHex(),
-    };
-    this.buttons.set(id, btn);
-    return btn;
   }
 
   private createControlPod(

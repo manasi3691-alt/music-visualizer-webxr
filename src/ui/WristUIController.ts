@@ -58,8 +58,6 @@ export interface MusicUIDependencies {
   };
   replay: () => void;
   stopExperience?: () => void;
-  jumpToSection?: (section: 'city' | 'lotus' | 'bloom' | 'solar') => void;
-  triggerVoxel?: () => void;
   world?: World;
   camera?: Camera;
   getAudioIntensity?: () => number;
@@ -481,31 +479,6 @@ export class WristUIController {
 
       case 'forward': {
         deps.audio.seekRelative?.(10);
-        break;
-      }
-
-      case 'envCity': {
-        deps.jumpToSection?.('city');
-        break;
-      }
-
-      case 'envLotus': {
-        deps.jumpToSection?.('lotus');
-        break;
-      }
-
-      case 'envBloom': {
-        deps.jumpToSection?.('bloom');
-        break;
-      }
-
-      case 'envSolar': {
-        deps.jumpToSection?.('solar');
-        break;
-      }
-
-      case 'envVoxel': {
-        deps.triggerVoxel?.();
         break;
       }
 

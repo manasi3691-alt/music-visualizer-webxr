@@ -142,10 +142,6 @@ export class ExperienceApp {
       },
       replay: () => this.replay(),
       stopExperience: () => this.stop(),
-      jumpToSection: (section) => this.jumpToSection(section),
-      triggerVoxel: () => {
-        experienceWorld?.triggerVoxelEasterEgg('collectible');
-      },
       world,
       camera: world.camera,
       getAudioIntensity: () => audioAnalyzer.currentEnergy,
@@ -260,25 +256,6 @@ export class ExperienceApp {
     musicalConductor.reset();
     interactionRegistry.reset();
     experienceWorld?.reset();
-  }
-
-  jumpToSection(section: 'city' | 'lotus' | 'bloom' | 'solar'): void {
-    const offsets: Record<'city' | 'lotus' | 'bloom' | 'solar', number> = {
-      city: 2.0,
-      lotus: 70.0,
-      bloom: 166.0,
-      solar: 180.0,
-    };
-    const targetAbs = musicExcerpt.sourceStart + offsets[section];
-    if (!audioEngine.isPlaying) {
-      audioEngine.playOrResume().then(() => {
-        audioEngine.seekTo(targetAbs);
-      }).catch(() => {
-        audioEngine.seekTo(targetAbs);
-      });
-    } else {
-      audioEngine.seekTo(targetAbs);
-    }
   }
 
   private onPhaseChanged(phase: ExperiencePhase): void {

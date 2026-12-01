@@ -4,8 +4,8 @@
  */
 
 export const HOLOGRAPHIC_UI_DIMENSIONS = {
-  width: 0.44,                 // 44 cm sculpted curved glass canopy span
-  height: 0.255,               // 25.5 cm height for transport + environment rows
+  width: 0.37,                 // 37 cm sculpted curved glass canopy span
+  height: 0.215,               // 21.5 cm balanced height (no empty lower row)
   thickness: 0.006,            // 6 mm solid beveled glass thickness
   curveRadius: 0.56,           // Concave ergonomic cockpit curvature radius
   defaultDistance: 0.48,       // 48 cm in front of seated user (comfortable waist reach)
@@ -15,13 +15,11 @@ export const HOLOGRAPHIC_UI_DIMENSIONS = {
   desktopOffsetX: 0.22,        // Desktop lower-right framing (clear of center lotus)
   desktopOffsetY: -0.11,
   desktopDistance: 0.56,
-  centerButtonRadius: 0.030,   // 6.0 cm hero Play/Pause crystal core
-  radialButtonRadius: 0.021,   // 4.2 cm transport controls
-  wingButtonRadius: 0.019,     // 3.8 cm outer wing controls
-  envPillWidth: 0.072,         // 7.2 cm wide environment navigation pills
-  envPillHeight: 0.028,        // 2.8 cm tall environment navigation pills
-  handleWidth: 0.096,          // Bottom drag handle width
-  handleHeight: 0.016,         // Bottom drag handle height
+  centerButtonRadius: 0.032,   // 6.4 cm hero Play/Pause crystal core
+  radialButtonRadius: 0.022,   // 4.4 cm transport controls
+  wingButtonRadius: 0.020,     // 4.0 cm outer wing controls
+  handleWidth: 0.094,          // Bottom drag handle width
+  handleHeight: 0.015,         // Bottom drag handle height
 };
 
 export const MUSIC_UI_PALETTE = {
