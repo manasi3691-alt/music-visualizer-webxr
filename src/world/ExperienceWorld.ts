@@ -254,7 +254,7 @@ export class ExperienceWorld {
     this.lightTrails.update(deltaSec, frameData.relativeTime, metrics);
 
     const fireworkFlashes = this.cosmicFireworks.getActiveFlashes();
-    this.oceanOfLight.update(deltaSec, frameData.relativeTime, metrics);
+    this.oceanOfLight.update(deltaSec, frameData.relativeTime, metrics, fireworkFlashes);
 
     if (world?.renderer?.xr?.isPresenting) {
       for (let i = 0; i < 2; i++) {
