@@ -209,6 +209,7 @@ export class OceanOfLight {
       this.floatingLotuses.setMatrixAt(i, this.scratchMat4);
     }
     this.floatingLotuses.instanceMatrix.needsUpdate = true;
+    this.floatingLotuses.visible = false; // Suppressed in favor of 360° interactive crystal lotus garden
     this.group.add(this.floatingLotuses);
 
     // 3. Ethereal Curtains of Light (3 soft curved planes)
@@ -315,21 +316,17 @@ export class OceanOfLight {
     } else if (relativeTime > OCEAN_TIMELINE.t_dissolve_end && relativeTime < OCEAN_TIMELINE.t_universe) {
       this.oceanAlpha = 1.0;
     }
-    // Fade out as universe reveals at 31.0s - 34.0s
-    else if (relativeTime >= OCEAN_TIMELINE.t_universe) {
-      const prog = Math.min(1.0, (relativeTime - OCEAN_TIMELINE.t_universe) / 3.0);
-      this.oceanAlpha = Math.max(0, 1.0 - prog);
-      if (this.oceanAlpha <= 0.01) {
-        this.group.visible = false;
-        return;
-      }
+    // Cosmic ocean settles into serene reflective water for Phase 3 Infinite Bloom & Solar System (165.0s -> 266.92s)
+    else if (relativeTime >= OCEAN_TIMELINE.t_star_fire) {
+      const prog = Math.min(1.0, (relativeTime - OCEAN_TIMELINE.t_star_fire) / (OCEAN_TIMELINE.t_universe - OCEAN_TIMELINE.t_star_fire));
+      this.oceanAlpha = 1.0 - prog * 0.15; // Smoothly settles from 1.0 to 0.85
     }
 
     // Update material uniforms
     this.oceanMaterial.uniforms.uTime.value = relativeTime;
     this.oceanMaterial.uniforms.uAlpha.value = this.oceanAlpha;
 
-    (this.floatingLotuses.material as ShaderMaterial).uniforms.uAlpha.value = this.oceanAlpha;
+    (this.floatingLotuses.material as ShaderMaterial).uniforms.uAlpha.value = relativeTime >= 165.0 ? 0.0 : this.oceanAlpha;
 
     for (let i = 0; i < this.lightCurtains.length; i++) {
       const mat = this.lightCurtains[i].material as ShaderMaterial;

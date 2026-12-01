@@ -29,6 +29,7 @@ import { OceanOfLight } from './OceanOfLight.js';
 import { CosmicFireworks } from './CosmicFireworks.js';
 import { LightTrails } from './LightTrails.js';
 import { VoxelEasterEgg } from './VoxelEasterEgg.js';
+import { InfiniteBloomLotusField } from './InfiniteBloomLotusField.js';
 import { Camera, World } from '@iwsdk/core';
 // Removed duplicate import
 
@@ -53,6 +54,7 @@ export class ExperienceWorld {
   readonly goldenSanctuary: GoldenSanctuary;
   readonly soundBubbles: SoundBubbles;
   readonly voxelEasterEgg: VoxelEasterEgg;
+  readonly infiniteBloomField: InfiniteBloomLotusField;
 
   // Final cinematic controller (official ending)
   public finalCinematic: FinalCinematic;
@@ -82,8 +84,8 @@ export class ExperienceWorld {
     this.goldenSanctuary = new GoldenSanctuary(isQuest);
     this.soundBubbles = new SoundBubbles(isQuest);
     this.voxelEasterEgg = new VoxelEasterEgg(isQuest, this.cosmicFireworks);
+    this.infiniteBloomField = new InfiniteBloomLotusField(isQuest);
 
-    // Final cinematic controller
     // Final cinematic controller
     this.finalCinematic = new FinalCinematic(this.oceanOfLight);
 
@@ -114,6 +116,7 @@ export class ExperienceWorld {
     this.rootGroup.add(this.goldenSanctuary.group);
     this.rootGroup.add(this.soundBubbles.group);
     this.rootGroup.add(this.finalCinematic.group);
+    this.rootGroup.add(this.infiniteBloomField.group);
     this.rootGroup.add(this.voxelEasterEgg.group);
 
     this.originalSceneGroups = [
@@ -133,6 +136,7 @@ export class ExperienceWorld {
       this.goldenSanctuary.group,
       this.soundBubbles.group,
       this.finalCinematic.group,
+      this.infiniteBloomField.group,
     ];
 
     this.voxelEasterEgg.setSceneHooks({
@@ -174,11 +178,14 @@ export class ExperienceWorld {
     const pos = targetPos || this.waveOrigin;
     this.waves.emitWave(pos, 3.8, 3.0);
 
+    // If touching specifically near any crystal lotus flower, trigger petal reaction
     if (this.glowingFlower.group.visible && targetPos) {
-      const flowerPos = this.glowingFlower.flowerRoot.position;
-      if (targetPos.distanceTo(flowerPos) < 0.14) {
-        this.glowingFlower.triggerTouch();
-      }
+      this.glowingFlower.triggerTouchNear(targetPos, 0.25);
+    }
+
+    // If touching near any infinite bloom lotus flower in Phase 3
+    if (this.infiniteBloomField.group.visible && targetPos) {
+      this.infiniteBloomField.hitTest(targetPos, new Vector3(0, -1, 0));
     }
 
     if (pos.y <= 0.45 && this.oceanOfLight.group.visible) {
@@ -207,16 +214,19 @@ export class ExperienceWorld {
   onXRSessionStart(world: World): void {
     this.soundBubbles.setXRWorld(world);
     this.glowingFlower.setXRWorld(world);
+    this.infiniteBloomField.setXRWorld(world);
     const session = (world.renderer as any)?.xr?.getSession() || (world as any).session;
     if (session) {
       this.soundBubbles.bindXRSession(session);
       this.glowingFlower.bindXRSession(session);
+      this.infiniteBloomField.bindXRSession(session);
     }
   }
 
   onXRSessionEnd(): void {
     this.soundBubbles.clearXRWorld();
     this.glowingFlower.clearXRWorld();
+    this.infiniteBloomField.clearXRWorld();
   }
 
   /** Update visual systems in strict order */
@@ -271,6 +281,9 @@ export class ExperienceWorld {
     this.shootingStarUniverse.update(deltaSec, frameData.relativeTime, metrics, world, camera);
     this.solarSystem.update(deltaSec, frameData.relativeTime, metrics, world, camera);
 
+    // 9. Phase 3 Finale: A Sky Full of Stars: The Infinite Bloom
+    this.infiniteBloomField.update(deltaSec, frameData.relativeTime, metrics, world, camera);
+
     // Final cinematic ending sequence
     // Development logging – show audio timing and trigger state
     if (!this.hasTriggeredEnding && audioEngine.currentTime >= (musicExcerpt.sourceEnd - 30)) {
@@ -284,9 +297,6 @@ export class ExperienceWorld {
       this.hasTriggeredEnding = true;
       this.finalCinematic.start();
     }
-    
-
-
 
     this.finalCinematic.update(deltaSec);
   }
@@ -304,6 +314,7 @@ export class ExperienceWorld {
     this.immersiveArchitecture.reset();
     this.goldenSanctuary.reset();
     this.soundBubbles.reset();
+    this.infiniteBloomField.reset();
     this.voxelEasterEgg.reset();
     this.rootGroup.position.set(0, 0, 0);
   }
@@ -326,6 +337,7 @@ export class ExperienceWorld {
     this.immersiveArchitecture.dispose();
     this.goldenSanctuary.dispose();
     this.soundBubbles.dispose();
+    this.infiniteBloomField.dispose();
     this.rootGroup.clear();
   }
 }
