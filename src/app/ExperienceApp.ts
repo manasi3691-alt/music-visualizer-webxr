@@ -29,6 +29,7 @@ export class ExperienceApp {
   private debugOverlay: HTMLDivElement | null = null;
   private showDebug = false;
   private isInitialized = false;
+  private autoStartOnLoadInXR = false;
 
   async init(world: World): Promise<void> {
     if (this.isInitialized) return;
@@ -76,18 +77,22 @@ export class ExperienceApp {
     // Does NOT call cityXRInput/wristUIController (already done via webXRManager above).
     experienceState.subscribeXR((xrState) => {
       if (xrState === 'ACTIVE') {
-        // Hide desktop overlay when XR session is live
+        // Hide desktop overlay immediately when XR session is live (no separate Start screen in VR)
         if (this.uiContainer) {
           this.uiContainer.style.opacity = '0';
           this.uiContainer.style.pointerEvents = 'none';
         }
-        // Auto-start or resume audio if the user enters XR before pressing Play
-        if (experienceState.phase === 'READY' || experienceState.phase === 'PAUSED' || experienceState.phase === 'LOADING') {
-          audioEngine.play().catch((err) => {
+        // Automatically start experience when entering VR for the first time;
+        // do NOT restart audio or scene if resuming an already-started/paused session.
+        if (experienceState.phase === 'LOADING') {
+          this.autoStartOnLoadInXR = true;
+        } else if (!audioEngine.hasStarted) {
+          audioEngine.play(true).catch((err) => {
             console.warn('[ExperienceApp] Autoplay on XR active handled:', err);
           });
         }
       } else if (xrState === 'ENDED' || xrState === 'NONE') {
+        this.autoStartOnLoadInXR = false;
         // Restore desktop overlay only if not actively playing (phase drives it otherwise)
         if (this.uiContainer && experienceState.phase !== 'PLAYING') {
           this.uiContainer.style.opacity = '1';
@@ -109,13 +114,15 @@ export class ExperienceApp {
     // 4. Create UI Overlays
     this.createUI();
 
-    // 4.5 Initialize Single 3D Holographic Music Interface
+    // 4.5 Initialize Single 3D Holographic Waist Control Interface
     wristUIController.init({
       audio: {
-        play: () => audioEngine.play(),
+        play: (allowAutoplayDeferred?: boolean) => audioEngine.play(allowAutoplayDeferred),
         playOrResume: () => audioEngine.playOrResume(),
         resume: () => audioEngine.resume(),
         pause: () => audioEngine.pause(),
+        stop: () => audioEngine.stop(),
+        unlockOnGesture: () => audioEngine.unlockOnGesture(),
         skipToEnd: () => audioEngine.skipToEnd(),
         getCurrentTime: () => audioEngine.currentTime,
         isPlaying: () => audioEngine.isPlaying,
@@ -134,6 +141,11 @@ export class ExperienceApp {
         subscribeXR: (listener) => experienceState.subscribeXR(listener),
       },
       replay: () => this.replay(),
+      stopExperience: () => this.stop(),
+      jumpToSection: (section) => this.jumpToSection(section),
+      triggerVoxel: () => {
+        experienceWorld?.triggerVoxelEasterEgg('collectible');
+      },
       world,
       camera: world.camera,
       getAudioIntensity: () => audioAnalyzer.currentEnergy,
@@ -144,8 +156,12 @@ export class ExperienceApp {
     try {
       await audioEngine.load();
       experienceState.setPhase('READY');
-      // Re-render start UI now that audio is ready, so XR support state is correctly reflected
-      if (experienceState.phase === 'READY') {
+      if (this.autoStartOnLoadInXR || experienceState.xrState === 'ACTIVE') {
+        this.autoStartOnLoadInXR = false;
+        if (!audioEngine.hasStarted) {
+          audioEngine.play(true).catch(() => {});
+        }
+      } else if (experienceState.phase === 'READY') {
         this.renderStartUI();
       }
     } catch (err) {
@@ -239,8 +255,41 @@ export class ExperienceApp {
     audioEngine.replay();
   }
 
+  stop(): void {
+    audioEngine.stop();
+    musicalConductor.reset();
+    interactionRegistry.reset();
+    experienceWorld?.reset();
+  }
+
+  jumpToSection(section: 'city' | 'lotus' | 'bloom' | 'solar'): void {
+    const offsets: Record<'city' | 'lotus' | 'bloom' | 'solar', number> = {
+      city: 2.0,
+      lotus: 70.0,
+      bloom: 166.0,
+      solar: 180.0,
+    };
+    const targetAbs = musicExcerpt.sourceStart + offsets[section];
+    if (!audioEngine.isPlaying) {
+      audioEngine.playOrResume().then(() => {
+        audioEngine.seekTo(targetAbs);
+      }).catch(() => {
+        audioEngine.seekTo(targetAbs);
+      });
+    } else {
+      audioEngine.seekTo(targetAbs);
+    }
+  }
+
   private onPhaseChanged(phase: ExperiencePhase): void {
     if (!this.uiContainer) return;
+
+    // Never show HTML start/replay overlay while inside an active WebXR session
+    if (experienceState.xrState === 'ACTIVE') {
+      this.uiContainer.style.opacity = '0';
+      this.uiContainer.style.pointerEvents = 'none';
+      return;
+    }
 
     if (phase === 'PLAYING') {
       this.uiContainer.style.opacity = '0';

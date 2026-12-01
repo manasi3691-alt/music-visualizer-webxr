@@ -48,11 +48,16 @@ import { HOLOGRAPHIC_UI_DIMENSIONS, MUSIC_UI_PALETTE } from './WristUIStyles.js'
 
 export type FloatingControlId =
   | 'playPause'
+  | 'stop'
   | 'restart'
   | 'rewind'
   | 'forward'
-  | 'skipToEnd'
   | 'volume'
+  | 'envCity'
+  | 'envLotus'
+  | 'envBloom'
+  | 'envSolar'
+  | 'envVoxel'
   | 'close'
   | 'handle';
 
@@ -131,17 +136,18 @@ export class FloatingMusicPlayer {
   // Scratch vectors (zero per-frame heap allocations)
   private scratchPos = new Vector3();
   private scratchLook = new Vector3();
+  private scratchDirFromHead = new Vector3();
 
   constructor() {
     this.group.name = 'HolographicMusicUI_Root';
     this.group.add(this.panelContainer);
 
     this.group.position.copy(this.defaultPos);
-    this.group.rotation.set(-0.08, -0.22, 0);
+    this.group.rotation.set(-0.24, 0, 0);
 
-    // 1. Dimensional local holographic light
-    this.localLight = new PointLight(0x38f2ff, 0.85, 0.65, 2.0);
-    this.localLight.position.set(0, 0.02, 0.12);
+    // 1. Dimensional local holographic light (soft cyan-blue-purple aura)
+    this.localLight = new PointLight(0x5a7dff, 0.85, 0.72, 2.0);
+    this.localLight.position.set(0, 0.02, 0.14);
     this.panelContainer.add(this.localLight);
 
     // 2. Sculptural curved layered glass architecture + silver filigree
@@ -188,15 +194,15 @@ export class FloatingMusicPlayer {
     const H = HOLOGRAPHIC_UI_DIMENSIONS.height;
     const R = HOLOGRAPHIC_UI_DIMENSIONS.curveRadius;
 
-    // Layer 0: Outer curved translucent crystal canopy (6 mm beveled thickness)
+    // Layer 0: Outer curved translucent dark navy crystal canopy (6 mm beveled thickness)
     const canopyGeo = this.createCurvedWingedGlassGeometry(W, H, 0.006, R, 28, 12);
     this.disposables.push(canopyGeo);
 
     const canopyMat = this.createCrystalGlassMaterial(
-      new Color(0x0c425c),
+      new Color(MUSIC_UI_PALETTE.glassTint),
       new Color(MUSIC_UI_PALETTE.borderCyan),
-      0.13, // ultra-sheer center so stars/lotus/ocean remain visible
-      0.78  // bright cyan-aqua curved Fresnel edge
+      0.56, // translucent dark navy glass so text is readable while world remains visible
+      0.86  // crisp cyan curved Fresnel edge
     );
     this.disposables.push(canopyMat);
 
@@ -206,15 +212,15 @@ export class FloatingMusicPlayer {
     canopyMesh.renderOrder = 10;
     this.panelContainer.add(canopyMesh);
 
-    // Layer 1: Secondary mid floating glass bridge (creates 1.3 cm 3D parallax depth)
-    const bridgeGeo = this.createCurvedWingedGlassGeometry(W * 0.62, H * 0.66, 0.004, R * 0.94, 20, 10);
+    // Layer 1: Secondary mid floating glass bridge (soft blue/purple cosmic glow)
+    const bridgeGeo = this.createCurvedWingedGlassGeometry(W * 0.68, H * 0.70, 0.004, R * 0.94, 20, 10);
     this.disposables.push(bridgeGeo);
 
     const bridgeMat = this.createCrystalGlassMaterial(
-      new Color(0x115874),
+      new Color(MUSIC_UI_PALETTE.innerGlassTint),
       new Color(MUSIC_UI_PALETTE.borderTeal),
-      0.16,
-      0.70
+      0.34,
+      0.74
     );
     this.disposables.push(bridgeMat);
 
@@ -353,10 +359,10 @@ export class FloatingMusicPlayer {
     this.disposables.push(nodeMat);
 
     const nodeCoords: [number, number][] = [
-      [-0.125, 0.068],
-      [0.125, 0.068],
-      [-0.125, -0.066],
-      [0.125, -0.066],
+      [-0.175, 0.082],
+      [0.175, 0.082],
+      [-0.175, -0.082],
+      [0.175, -0.082],
     ];
     for (const [nx, ny] of nodeCoords) {
       const node = new Mesh(nodeGeo, nodeMat);
@@ -366,17 +372,17 @@ export class FloatingMusicPlayer {
     }
 
     // Central 3D Precessing Silver & Cyan Gimbal Rings around Play/Pause Hero Core
-    const silverGimbalGeo = new TorusGeometry(0.043, 0.0012, 10, 48);
+    const silverGimbalGeo = new TorusGeometry(0.039, 0.0012, 10, 48);
     this.disposables.push(silverGimbalGeo);
     this.silverGimbalRing = new Mesh(silverGimbalGeo, silverMat);
-    this.silverGimbalRing.position.set(0, -0.002, 0.022);
+    this.silverGimbalRing.position.set(0, 0.016, 0.022);
     this.silverGimbalRing.rotation.set(0.24, -0.18, 0);
     this.panelContainer.add(this.silverGimbalRing);
 
-    const cyanGimbalGeo = new TorusGeometry(0.049, 0.0015, 10, 48);
+    const cyanGimbalGeo = new TorusGeometry(0.045, 0.0015, 10, 48);
     this.disposables.push(cyanGimbalGeo);
     this.cyanGimbalRing = new Mesh(cyanGimbalGeo, cyanGlowMat);
-    this.cyanGimbalRing.position.set(0, -0.002, 0.020);
+    this.cyanGimbalRing.position.set(0, 0.016, 0.020);
     this.cyanGimbalRing.rotation.set(-0.20, 0.25, 0);
     this.panelContainer.add(this.cyanGimbalRing);
   }
@@ -557,8 +563,8 @@ export class FloatingMusicPlayer {
       for (let i = 0; i <= segs; i++) {
         const t = i / segs; // 0..1 left to right
         const angle = (t - 0.5) * (Math.PI * 0.54);
-        const x = Math.sin(angle) * 0.145;
-        const archY = 0.075 + Math.cos(angle) * 0.015 + stripV * 0.008;
+        const x = Math.sin(angle) * 0.165;
+        const archY = 0.092 + Math.cos(angle) * 0.015 + stripV * 0.008;
         const z = this.cockpitZOffset(x, archY, R) + 0.012;
         positions.push(x, archY, z);
         uvs.push(t, j);
@@ -656,8 +662,8 @@ export class FloatingMusicPlayer {
 
   private updateBeadPosition(pct: number): void {
     const angle = (pct - 0.5) * (Math.PI * 0.54);
-    const x = Math.sin(angle) * 0.145 * 0.945; // matches 14..498 padding inside 512px
-    const y = 0.075 + Math.cos(angle) * 0.015;
+    const x = Math.sin(angle) * 0.165 * 0.945; // matches 14..498 padding inside 512px
+    const y = 0.092 + Math.cos(angle) * 0.015;
     const z = this.cockpitZOffset(x, y, HOLOGRAPHIC_UI_DIMENSIONS.curveRadius) + 0.015;
     this.progressBead.position.set(x, y, z);
   }
@@ -685,7 +691,7 @@ export class FloatingMusicPlayer {
 
     const pillMesh = new Mesh(pillGeo, pillMat);
     pillMesh.name = 'HoloUI_TelemetryPill';
-    pillMesh.position.set(0, 0.056, 0.015);
+    pillMesh.position.set(0, 0.072, 0.015);
     pillMesh.renderOrder = 15;
     this.panelContainer.add(pillMesh);
   }
@@ -721,71 +727,226 @@ export class FloatingMusicPlayer {
   // ─── Layer 2: Seven 3D Floating Crystal Control Pods ───────────────────────
 
   private buildControlPods(): void {
-    // 1. Center Hero Play / Pause Core
+    const transportY = 0.016;
+
+    // 1. Center Hero Play / Pause Core (Start / Resume / Pause)
     this.playPauseButton = this.createControlPod(
       'playPause',
-      0, -0.002,
+      0, transportY,
       HOLOGRAPHIC_UI_DIMENSIONS.centerButtonRadius,
       MUSIC_UI_PALETTE.playPaused,
       true
     );
 
-    // 2. Previous / Rewind 10s (Mid-Left)
+    // 2. Stop (Mid-Left)
+    this.createControlPod(
+      'stop',
+      -0.058, transportY,
+      HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
+      MUSIC_UI_PALETTE.glassTint
+    );
+
+    // 3. Rewind 10s (Outer-Left)
     this.createControlPod(
       'rewind',
-      -0.088, 0.002,
-      HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
+      -0.112, transportY + 0.008,
+      HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
       MUSIC_UI_PALETTE.glassTint
     );
 
-    // 3. Forward 10s (Mid-Right)
-    this.createControlPod(
-      'forward',
-      0.088, 0.002,
-      HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
-      MUSIC_UI_PALETTE.glassTint
-    );
-
-    // 4. Start / Restart Track (Upper-Left Wing)
+    // 4. Restart Track (Left Wing)
     this.createControlPod(
       'restart',
-      -0.142, 0.044,
+      -0.165, transportY + 0.016,
       HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
       MUSIC_UI_PALETTE.glassTint
     );
 
-    // 5. Skip to End (Upper-Right Wing)
+    // 5. Forward 10s (Mid-Right)
     this.createControlPod(
-      'skipToEnd',
-      0.142, 0.044,
-      HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
-      MUSIC_UI_PALETTE.glassTint
-    );
-
-    // 6. Volume Control (Lower-Left)
-    this.volumeButton = this.createControlPod(
-      'volume',
-      -0.068, -0.064,
+      'forward',
+      0.058, transportY,
       HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
       MUSIC_UI_PALETTE.glassTint
     );
 
-    // 7. Close (X) Button (Lower-Right)
+    // 6. Volume Control (Outer-Right)
+    this.volumeButton = this.createControlPod(
+      'volume',
+      0.112, transportY + 0.008,
+      HOLOGRAPHIC_UI_DIMENSIONS.radialButtonRadius,
+      MUSIC_UI_PALETTE.glassTint
+    );
+
+    // 7. Hide / Close (X) Button (Right Wing)
     this.createControlPod(
       'close',
-      0.068, -0.064,
+      0.165, transportY + 0.016,
       HOLOGRAPHIC_UI_DIMENSIONS.wingButtonRadius,
       MUSIC_UI_PALETTE.closeAccent
     );
 
+    // 8. Environment & Experience Navigation Row (Lower Arc)
+    const envY = -0.052;
+    this.createEnvPillPod('envCity', -0.156, envY, 'CITY', '#00f2fe');
+    this.createEnvPillPod('envLotus', -0.078, envY - 0.003, 'LOTUS', '#38d9ff');
+    this.createEnvPillPod('envBloom', 0.0, envY - 0.004, 'BLOOM', '#a78bfa');
+    this.createEnvPillPod('envSolar', 0.078, envY - 0.003, 'SOLAR', '#7dd3fc');
+    this.createEnvPillPod('envVoxel', 0.156, envY, 'VOXEL', '#f472b6');
+
     // Draw initial crisp vector icons
     this.drawControlFace('playPause', false, 1.0);
+    this.drawControlFace('stop', false, 1.0);
     this.drawControlFace('rewind', false, 1.0);
     this.drawControlFace('forward', false, 1.0);
     this.drawControlFace('restart', false, 1.0);
-    this.drawControlFace('skipToEnd', false, 1.0);
     this.drawControlFace('volume', false, 1.0);
     this.drawControlFace('close', false, 1.0);
+  }
+
+  private createEnvPillPod(
+    id: FloatingControlId,
+    x: number,
+    y: number,
+    label: string,
+    accentHex: string
+  ): FloatingButton {
+    const R = HOLOGRAPHIC_UI_DIMENSIONS.curveRadius;
+    const w = HOLOGRAPHIC_UI_DIMENSIONS.envPillWidth;
+    const h = HOLOGRAPHIC_UI_DIMENSIONS.envPillHeight;
+    const r = h * 0.45;
+    const podZ = this.cockpitZOffset(x, y, R) + 0.014;
+
+    const podGroup = new Group();
+    podGroup.name = `HoloUI_Env_${id}`;
+    podGroup.position.set(x, y, podZ);
+    podGroup.rotation.y = -Math.atan2(x, R);
+    this.panelContainer.add(podGroup);
+
+    const pillShape = new Shape();
+    pillShape.moveTo(-w * 0.5 + r, -h * 0.5);
+    pillShape.lineTo(w * 0.5 - r, -h * 0.5);
+    pillShape.absarc(w * 0.5 - r, 0, r, -Math.PI * 0.5, Math.PI * 0.5, false);
+    pillShape.lineTo(-w * 0.5 + r, h * 0.5);
+    pillShape.absarc(-w * 0.5 + r, 0, r, Math.PI * 0.5, Math.PI * 1.5, false);
+
+    const capGeo = new ExtrudeGeometry(pillShape, {
+      depth: 0.005,
+      bevelEnabled: true,
+      bevelSegments: 2,
+      bevelSize: 0.001,
+      bevelThickness: 0.001,
+      curveSegments: 12,
+    });
+    capGeo.center();
+    this.disposables.push(capGeo);
+
+    const accentColor = new Color(accentHex);
+    const capMat = new MeshPhysicalMaterial({
+      color: new Color(MUSIC_UI_PALETTE.innerGlassTint),
+      transparent: true,
+      opacity: 0.84,
+      roughness: 0.12,
+      metalness: 0.2,
+      clearcoat: 1.0,
+      emissive: accentColor,
+      emissiveIntensity: 0.18,
+    });
+    this.disposables.push(capMat);
+
+    const hitMesh = new Mesh(capGeo, capMat);
+    hitMesh.name = `HoloUI_Btn_${id}`;
+    const baseZ = 0.003;
+    hitMesh.position.z = baseZ;
+    podGroup.add(hitMesh);
+
+    const collarGeo = new PlaneGeometry(w * 1.08, h * 1.18);
+    this.disposables.push(collarGeo);
+    const collarMat = new MeshStandardMaterial({
+      color: new Color(MUSIC_UI_PALETTE.silverMetallic),
+      transparent: true,
+      opacity: 0.0,
+      emissive: accentColor,
+      emissiveIntensity: 0.18,
+    });
+    this.disposables.push(collarMat);
+    const collarMesh = new Mesh(collarGeo, collarMat);
+    collarMesh.visible = false;
+    podGroup.add(collarMesh);
+
+    const haloGeo = new PlaneGeometry(w * 1.14, h * 1.28);
+    this.disposables.push(haloGeo);
+    const haloMat = new MeshBasicMaterial({
+      color: accentColor,
+      transparent: true,
+      opacity: 0.0,
+      blending: AdditiveBlending,
+      side: DoubleSide,
+      depthWrite: false,
+    });
+    this.disposables.push(haloMat);
+    const haloMesh = new Mesh(haloGeo, haloMat);
+    haloMesh.position.z = -0.002;
+    podGroup.add(haloMesh);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 96);
+    ctx.fillStyle = 'rgba(7, 19, 41, 0.82)';
+    ctx.beginPath();
+    ctx.roundRect(6, 6, 244, 84, 38);
+    ctx.fill();
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#f4f9ff';
+    ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 128, 49);
+
+    const texture = new CanvasTexture(canvas);
+    texture.generateMipmaps = true;
+    this.disposables.push(texture);
+
+    const faceGeo = new PlaneGeometry(w * 0.94, h * 0.88);
+    this.disposables.push(faceGeo);
+    const faceMat = new MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+    });
+    this.disposables.push(faceMat);
+
+    const faceMesh = new Mesh(faceGeo, faceMat);
+    faceMesh.position.z = 0.0042;
+    faceMesh.renderOrder = 20;
+    hitMesh.add(faceMesh);
+
+    const btn: FloatingButton = {
+      id,
+      podGroup,
+      hitMesh,
+      faceMesh,
+      collarMesh,
+      haloMesh,
+      collarMat,
+      haloMat,
+      capMat,
+      baseZ,
+      currentZ: baseZ,
+      canvas,
+      texture,
+      depressed: false,
+      hoverAmount: 0,
+      isTargeted: false,
+      baseColorHex: accentColor.getHex(),
+    };
+    this.buttons.set(id, btn);
+    return btn;
   }
 
   private createControlPod(
@@ -967,6 +1128,12 @@ export class FloatingMusicPlayer {
         ctx.fill();
       }
       this.drawLabel(ctx, isPlaying ? 'PAUSE' : 'PLAY', cx, 194, 24, '#b8fbff');
+    } else if (id === 'stop') {
+      // Crisp Stop Square
+      ctx.beginPath();
+      ctx.roundRect(cx - 28, cy - 38, 56, 56, 8);
+      ctx.fill();
+      this.drawLabel(ctx, 'STOP', cx, 188, 22, '#d8ecff');
     } else if (id === 'restart') {
       // |◀◀ Start / Restart Vector Icon
       ctx.beginPath();
@@ -975,14 +1142,6 @@ export class FloatingMusicPlayer {
       this.fillTriangle(ctx, cx - 30, cy - 10, cx + 6, cy - 36, cx + 6, cy + 16);
       this.fillTriangle(ctx, cx + 8, cy - 10, cx + 44, cy - 36, cx + 44, cy + 16);
       this.drawLabel(ctx, 'RESTART', cx, 188, 22, '#d8ecff');
-    } else if (id === 'skipToEnd') {
-      // ▶▶| Skip to End Vector Icon
-      this.fillTriangle(ctx, cx - 8, cy - 10, cx - 44, cy - 36, cx - 44, cy + 16);
-      this.fillTriangle(ctx, cx + 30, cy - 10, cx - 6, cy - 36, cx - 6, cy + 16);
-      ctx.beginPath();
-      ctx.roundRect(cx + 35, cy - 38, 11, 56, 4);
-      ctx.fill();
-      this.drawLabel(ctx, 'SKIP END', cx, 188, 22, '#d8ecff');
     } else if (id === 'rewind') {
       // Counter-clockwise 10s jump arc + arrowhead
       ctx.lineWidth = 8;
@@ -1361,12 +1520,50 @@ export class FloatingMusicPlayer {
         .copy(userHeadPos)
         .addScaledVector(this.scratchLook, HOLOGRAPHIC_UI_DIMENSIONS.defaultDistance)
         .addScaledVector(right, HOLOGRAPHIC_UI_DIMENSIONS.defaultOffsetRight);
-      this.group.position.y = userHeadPos.y - 0.20;
+      this.group.position.y = userHeadPos.y + HOLOGRAPHIC_UI_DIMENSIONS.waistHeightOffset;
 
       this.group.lookAt(userHeadPos);
     } else {
       this.group.position.copy(this.defaultPos);
-      this.group.rotation.set(-0.08, -0.22, 0);
+      this.group.rotation.set(-0.24, 0, 0);
+    }
+  }
+
+  /**
+   * Naturally follows the user's waist/lower torso when they turn or shift beyond a deadzone,
+   * without locking rigidly to head rotation. Zero per-frame allocations.
+   */
+  followWaistTarget(userHeadPos: Vector3, cameraForward: Vector3, dt: number): void {
+    this.scratchLook.copy(cameraForward).setY(0);
+    if (this.scratchLook.lengthSq() < 0.001) {
+      this.scratchLook.set(0, 0, -1);
+    } else {
+      this.scratchLook.normalize();
+    }
+
+    // Target position 48 cm in front of lower torso
+    this.scratchPos
+      .copy(userHeadPos)
+      .addScaledVector(this.scratchLook, HOLOGRAPHIC_UI_DIMENSIONS.defaultDistance);
+    this.scratchPos.y = userHeadPos.y + HOLOGRAPHIC_UI_DIMENSIONS.waistHeightOffset;
+
+    // Check horizontal yaw angle between current panel direction and gaze forward
+    this.scratchDirFromHead.subVectors(this.group.position, userHeadPos).setY(0);
+    const currentDist = this.scratchDirFromHead.length();
+    let yawDot = 1.0;
+    if (currentDist > 0.001) {
+      this.scratchDirFromHead.divideScalar(currentDist);
+      yawDot = this.scratchDirFromHead.dot(this.scratchLook);
+    }
+
+    const distDrift = Math.abs(currentDist - HOLOGRAPHIC_UI_DIMENSIONS.defaultDistance);
+    const heightDrift = Math.abs(this.group.position.y - this.scratchPos.y);
+
+    // Deadzone (~28 deg yaw, 22cm distance, 18cm height): rock-solid steady until user turns/moves
+    if (yawDot < 0.88 || distDrift > 0.22 || heightDrift > 0.18) {
+      const alpha = 1 - Math.exp(-dt * 3.0);
+      this.group.position.lerp(this.scratchPos, alpha);
+      this.group.lookAt(userHeadPos);
     }
   }
 

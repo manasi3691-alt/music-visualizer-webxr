@@ -10,6 +10,8 @@ import { CityInteraction } from './CityInteraction.js';
 import { CityBlock } from './CityBlock.js';
 import { interactionDebugState } from '../interaction/InteractionDebugState.js';
 import { experienceWorld } from '../app/ExperienceApp.js';
+import { audioEngine } from '../audio/AudioEngine.js';
+import { wristUIController } from '../ui/WristUIController.js';
 
 export class CityXRInput {
   private world: World | null = null;
@@ -300,11 +302,25 @@ export class CityXRInput {
     const handedness = (e.inputSource.handedness as 'left' | 'right') || 'right';
     interactionDebugState.logEvent(`${eventType}Start (${handedness})`, 'XRInput');
 
+    // Use first legitimate VR controller/hand interaction to unlock deferred browser audio
+    if (audioEngine.pendingAutoplayUnlock) {
+      audioEngine.unlockOnGesture().catch(() => {});
+    }
+
     const grip = handedness === 'left' ? this.world.player.gripSpaces.left : this.world.player.gripSpaces.right;
     const ray = handedness === 'left' ? this.world.player.raySpaces.left : this.world.player.raySpaces.right;
 
     grip.updateMatrixWorld();
     ray.updateMatrixWorld();
+
+    // Do not grab world objects when user is pointing at the waist-level control UI
+    if (eventType === 'select') {
+      this.rayOrigin.setFromMatrixPosition(ray.matrixWorld);
+      this.rayDirection.set(0, 0, -1).transformDirection(ray.matrixWorld).normalize();
+      if (wristUIController.isRayHittingUI(this.rayOrigin, this.rayDirection)) {
+        return;
+      }
+    }
 
     // 0. Check secret Voxel Easter Egg collectible first (controllers & Quest hand tracking)
     if (experienceWorld?.voxelEasterEgg?.canTrigger()) {

@@ -33,10 +33,12 @@ import { interactionDebugState } from '../interaction/InteractionDebugState.js';
 
 export interface MusicUIDependencies {
   audio: {
-    play: () => Promise<void>;
+    play: (allowAutoplayDeferred?: boolean) => Promise<void>;
     playOrResume?: () => Promise<void>;
     resume: () => void | Promise<void>;
     pause: () => void;
+    stop?: () => void;
+    unlockOnGesture?: () => Promise<void>;
     skipToEnd?: () => void;
     getCurrentTime: () => number;
     isPlaying: () => boolean;
@@ -55,6 +57,9 @@ export interface MusicUIDependencies {
     subscribeXR?: (listener: (state: XRLifecycleState, prev: XRLifecycleState) => void) => () => void;
   };
   replay: () => void;
+  stopExperience?: () => void;
+  jumpToSection?: (section: 'city' | 'lotus' | 'bloom' | 'solar') => void;
+  triggerVoxel?: () => void;
   world?: World;
   camera?: Camera;
   getAudioIntensity?: () => number;
@@ -84,6 +89,7 @@ export class WristUIController {
 
   // Repositioning drag state
   private isDraggingPlayer = false;
+  private userManuallyMoved = false;
   private lastMouseX = 0;
   private lastMouseY = 0;
 
@@ -185,7 +191,11 @@ export class WristUIController {
       }
       world.scene.add(this.floatingPlayer.group);
 
-      // Position 50 cm in front of seated user, chest level, offset right so lotus is clear
+      // Automatically open waist-level UI when VR session starts
+      this.floatingPlayer.open();
+      this.userManuallyMoved = false;
+
+      // Position 48 cm in front of seated user at waist / lower-torso level
       this.updateHeadPos();
       this.floatingPlayer.resetPosition(this.scratchHeadPos, this.scratchForward);
       this.needsInitialXRPlacement = true;
@@ -372,9 +382,20 @@ export class WristUIController {
     window.addEventListener('pointerup', this.boundOnPointerUp);
   }
 
+  /** Used by CityXRInput so pointing at waist UI does not accidentally grab planets/blocks behind it */
+  isRayHittingUI(rayOrigin: Vector3, rayDir: Vector3): boolean {
+    if (!this.floatingPlayer?.visible) return false;
+    this.raycaster.ray.origin.copy(rayOrigin);
+    this.raycaster.ray.direction.copy(rayDir);
+    return this.raycaster.intersectObjects(this.hitTestObjects, false).length > 0;
+  }
+
   // ─── WebXR Select Handler (Controller Trigger & Hand Tracking Pinch) ──────
 
   private handleXRSelect(e: XRInputSourceEvent): void {
+    // First legitimate controller/hand select can unlock deferred browser audio
+    this.deps?.audio.unlockOnGesture?.();
+
     const world = this.deps?.world;
     if (!world || !this.floatingPlayer) return;
 
@@ -403,6 +424,7 @@ export class WristUIController {
       const found = this.hitTestEntries.find((entry) => entry.mesh === hitObj);
       if (found) {
         if (found.id === 'handle') {
+          this.userManuallyMoved = true;
           this.updateHeadPos();
           this.floatingPlayer.setRepositionPosition(hits[0].point, this.scratchHeadPos);
         } else {
@@ -438,6 +460,15 @@ export class WristUIController {
         break;
       }
 
+      case 'stop': {
+        if (deps.stopExperience) {
+          deps.stopExperience();
+        } else {
+          deps.audio.stop?.();
+        }
+        break;
+      }
+
       case 'restart': {
         deps.replay();
         break;
@@ -453,12 +484,28 @@ export class WristUIController {
         break;
       }
 
-      case 'skipToEnd': {
-        if (deps.audio.skipToEnd) {
-          deps.audio.skipToEnd();
-        } else if (deps.audio.seekRelative) {
-          deps.audio.seekRelative(deps.excerpt.duration);
-        }
+      case 'envCity': {
+        deps.jumpToSection?.('city');
+        break;
+      }
+
+      case 'envLotus': {
+        deps.jumpToSection?.('lotus');
+        break;
+      }
+
+      case 'envBloom': {
+        deps.jumpToSection?.('bloom');
+        break;
+      }
+
+      case 'envSolar': {
+        deps.jumpToSection?.('solar');
+        break;
+      }
+
+      case 'envVoxel': {
+        deps.triggerVoxel?.();
         break;
       }
 
@@ -494,6 +541,7 @@ export class WristUIController {
     if (!this.floatingPlayer || this.summonCooldown > 0) return;
     this.summonCooldown = 0.5;
     this.playClickSound();
+    this.userManuallyMoved = false;
     this.floatingPlayer.open();
     if (this.isXRActive) {
       this.updateHeadPos();
@@ -606,10 +654,12 @@ export class WristUIController {
     }
 
     if (this.isXRActive && this.deps.world) {
+      this.updateHeadPos();
       if (this.needsInitialXRPlacement && (this.deps.world.renderer as any)?.xr?.isPresenting) {
         this.needsInitialXRPlacement = false;
-        this.updateHeadPos();
         this.floatingPlayer.resetPosition(this.scratchHeadPos, this.scratchForward);
+      } else if (this.floatingPlayer.visible && !this.userManuallyMoved) {
+        this.floatingPlayer.followWaistTarget(this.scratchHeadPos, this.scratchForward, dt);
       }
       this.processXRTargetingAndTouch();
       this.checkXRGamepadSummon();
@@ -731,8 +781,8 @@ export class WristUIController {
       const gp = src.gamepad;
       if (!gp || !gp.buttons || gp.buttons.length <= 4) continue;
 
-      // Button 4 on standard XR gamepad mapping is B (right) / Y (left)
-      const pressed = Boolean(gp.buttons[4]?.pressed);
+      // Button 4 (B/Y) or Button 5 (A/X secondary) on standard XR gamepad reopens closed UI
+      const pressed = Boolean(gp.buttons[4]?.pressed || gp.buttons[5]?.pressed);
       if (src.handedness === 'left') {
         if (pressed && !this.prevSummonBtnLeft && !this.floatingPlayer.visible) {
           this.summonUI();

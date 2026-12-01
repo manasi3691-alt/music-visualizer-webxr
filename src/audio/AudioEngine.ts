@@ -18,6 +18,7 @@ export class AudioEngine {
   private _isLoaded = false;
   private _isPlaying = false;
   private _userInitiated = false;
+  private _pendingAutoplayUnlock = false;
 
   get isLoaded(): boolean {
     return this._isLoaded;
@@ -25,6 +26,14 @@ export class AudioEngine {
 
   get isPlaying(): boolean {
     return this._isPlaying;
+  }
+
+  get hasStarted(): boolean {
+    return this._userInitiated;
+  }
+
+  get pendingAutoplayUnlock(): boolean {
+    return this._pendingAutoplayUnlock;
   }
 
   get currentTime(): number {
@@ -36,15 +45,21 @@ export class AudioEngine {
     return this.audioContext;
   }
 
-  /** Seek forward or backward within the authored excerpt bounds */
-  seekRelative(deltaSec: number): void {
+  /** Seek to an absolute timestamp clamped within the authored excerpt bounds */
+  seekTo(absoluteSec: number): void {
     if (!this.audioElement) return;
     const { sourceStart, sourceEnd } = musicExcerpt;
-    const newTime = Math.max(sourceStart, Math.min(sourceEnd - 0.5, this.audioElement.currentTime + deltaSec));
+    const newTime = Math.max(sourceStart, Math.min(sourceEnd - 0.5, absoluteSec));
     this.audioElement.currentTime = newTime;
     if (experienceState.phase === 'COMPLETE' && newTime < sourceEnd - 0.5) {
       experienceState.setPhase(this._isPlaying ? 'PLAYING' : 'PAUSED');
     }
+  }
+
+  /** Seek forward or backward within the authored excerpt bounds */
+  seekRelative(deltaSec: number): void {
+    if (!this.audioElement) return;
+    this.seekTo(this.audioElement.currentTime + deltaSec);
   }
 
   /** Skip cleanly to the end of the track and enter COMPLETE state */
@@ -174,9 +189,11 @@ export class AudioEngine {
   }
 
   /**
-   * Start playback at the authored excerpt start
+   * Start playback at the authored excerpt start.
+   * When allowAutoplayDeferred is true (e.g. entering VR without a page gesture),
+   * autoplay blocks are caught silently and queued for unlock on the first XR gesture.
    */
-  async play(): Promise<void> {
+  async play(allowAutoplayDeferred = false): Promise<void> {
     if (!this.audioElement) {
       throw new Error('AudioElement not initialized');
     }
@@ -185,7 +202,11 @@ export class AudioEngine {
     this.setupWebAudio();
 
     if (this.audioContext && this.audioContext.state === 'suspended') {
-      await this.audioContext.resume();
+      try {
+        await this.audioContext.resume();
+      } catch (_) {
+        // Will retry on gesture
+      }
     }
 
     // Seek to authored excerpt start
@@ -193,12 +214,37 @@ export class AudioEngine {
     try {
       await this.audioElement.play();
       this._isPlaying = true;
+      this._pendingAutoplayUnlock = false;
       experienceState.setPhase('PLAYING');
       console.log(`[AudioEngine] Playing from ${musicExcerpt.sourceStart}s`);
     } catch (err) {
+      if (allowAutoplayDeferred) {
+        this._pendingAutoplayUnlock = true;
+        console.warn('[AudioEngine] Autoplay deferred until first XR/user gesture:', err);
+        return;
+      }
       console.error('[AudioEngine] Play failed:', err);
       experienceState.setError('Audio playback failed to start. User interaction required.');
       throw err;
+    }
+  }
+
+  /** Unlock deferred audio playback on the first legitimate controller/hand/pointer gesture */
+  async unlockOnGesture(): Promise<void> {
+    if (!this._pendingAutoplayUnlock || this._isPlaying || !this._isLoaded || !this.audioElement) return;
+    this._pendingAutoplayUnlock = false;
+    try {
+      this.setupWebAudio();
+      if (this.audioContext && this.audioContext.state === 'suspended') {
+        await this.audioContext.resume();
+      }
+      await this.audioElement.play();
+      this._isPlaying = true;
+      experienceState.setPhase('PLAYING');
+      console.log('[AudioEngine] Audio unlocked on first user/XR gesture');
+    } catch (err) {
+      this._pendingAutoplayUnlock = true;
+      console.warn('[AudioEngine] Gesture audio unlock retry needed:', err);
     }
   }
 
@@ -241,7 +287,12 @@ export class AudioEngine {
       this.audioElement.currentTime = musicExcerpt.sourceStart;
       this._isPlaying = false;
     }
+    this._userInitiated = false;
+    this._pendingAutoplayUnlock = false;
     audioAnalyzer.reset();
+    if (this._isLoaded) {
+      experienceState.setPhase('READY');
+    }
   }
 
   replay(): void {
